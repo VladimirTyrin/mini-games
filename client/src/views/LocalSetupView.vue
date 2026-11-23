@@ -11,6 +11,7 @@ import SettingsEditor from "@/components/SettingsEditor.vue";
 import { pluginById } from "@/games";
 import { controlsHintFor } from "@/games/game-plugin";
 import { initialSettings } from "@/games/initial-settings";
+import { restoreLineup } from "@/games/local-lineup";
 import { t } from "@/i18n";
 import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { type LocalSeat, useMatchStore } from "@/stores/match";
@@ -28,7 +29,13 @@ const plugin = pluginById(props.gameId);
 const info = gameCatalog().find((game) => game.id === props.gameId);
 const settings = ref(plugin ? initialSettings(plugin, prefs.lastSettings(props.gameId)) : null);
 const availableBots: BotKind[] = info?.hasBots ? botKinds(props.gameId) : [];
-const bots = ref<BotKind[]>(availableBots[0] && info && info.minPlayers > 1 ? [availableBots[0]] : []);
+// The bots and the watching choice come back as the player left them, fitted to the game now.
+const lineup = restoreLineup(prefs.lastLineup(props.gameId), {
+  available: availableBots,
+  minPlayers: info?.minPlayers ?? 1,
+  maxPlayers: info?.maxPlayers ?? 1,
+});
+const bots = ref<BotKind[]>([...lineup.bots]);
 const problem = ref<SettingsProblem | null>(null);
 const helpOpen = ref(false);
 
@@ -39,7 +46,10 @@ watch(settings, (picked) => {
 });
 
 /** Watching: no seat for the person here, the bots play alone. */
-const watching = ref(false);
+const watching = ref(lineup.watching);
+watch([bots, watching], ([pickedBots, pickedWatching]) => {
+  prefs.rememberLineup(props.gameId, { watching: pickedWatching, bots: pickedBots });
+});
 const seats = computed<LocalSeat[]>(() => [
   ...(watching.value ? [] : [{ bot: null }]),
   ...bots.value.map((bot) => ({ bot })),

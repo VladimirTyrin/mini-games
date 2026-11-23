@@ -2,7 +2,8 @@ import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 
-import { type GameSettings, GameSettingsSchema } from "@/proto/minigames/v2/game_pb";
+import type { LocalLineup } from "@/games/local-lineup";
+import { BotKindSchema, type GameSettings, GameSettingsSchema } from "@/proto/minigames/v2/game_pb";
 import { defaultServerUrl } from "@/platform/server-url";
 import { storage } from "@/platform/storage";
 
@@ -14,7 +15,14 @@ interface StoredPrefs {
   sessionToken?: string;
   /** Protobuf JSON of the last settings used per game id. */
   settings?: Record<string, string>;
+  /** The last local lineup per game id: watching or not, and the bots as protobuf JSON. */
+  lineups?: Record<string, StoredLineup>;
   debugMessages?: boolean;
+}
+
+interface StoredLineup {
+  watching: boolean;
+  bots: string[];
 }
 
 function load(): StoredPrefs {
@@ -36,16 +44,18 @@ export const usePrefsStore = defineStore("prefs", () => {
   /** Signed session from a Google sign-in; lets the app skip Google on the next start. */
   const sessionToken = ref(stored.sessionToken ?? "");
   const settingsJson = ref<Record<string, string>>(stored.settings ?? {});
+  const lineupsJson = ref<Record<string, StoredLineup>>(stored.lineups ?? {});
   const debugMessages = ref(stored.debugMessages ?? false);
 
   watch(
-    [serverUrl, guestName, sessionToken, settingsJson, debugMessages],
+    [serverUrl, guestName, sessionToken, settingsJson, lineupsJson, debugMessages],
     () => {
       const next: StoredPrefs = {
         serverUrl: serverUrl.value,
         guestName: guestName.value,
         sessionToken: sessionToken.value,
         settings: settingsJson.value,
+        lineups: lineupsJson.value,
         debugMessages: debugMessages.value,
       };
       storage.set(KEY, JSON.stringify(next));
@@ -67,6 +77,25 @@ export const usePrefsStore = defineStore("prefs", () => {
     settingsJson.value = { ...settingsJson.value, [gameId]: toJsonString(GameSettingsSchema, settings) };
   }
 
+  /** As stored; the bots this build cannot read are left out (`restoreLineup` fits the rest). */
+  function lastLineup(gameId: string): LocalLineup | null {
+    const stored = lineupsJson.value[gameId];
+    if (!stored || !Array.isArray(stored.bots)) return null;
+    const bots = stored.bots.flatMap((json) => {
+      try {
+        return [fromJsonString(BotKindSchema, json)];
+      } catch {
+        return [];
+      }
+    });
+    return { watching: stored.watching === true, bots };
+  }
+
+  function rememberLineup(gameId: string, lineup: LocalLineup): void {
+    const bots = lineup.bots.map((bot) => toJsonString(BotKindSchema, bot));
+    lineupsJson.value = { ...lineupsJson.value, [gameId]: { watching: lineup.watching, bots } };
+  }
+
   function resetServerUrl(): void {
     serverUrl.value = defaultServerUrl();
   }
@@ -78,6 +107,8 @@ export const usePrefsStore = defineStore("prefs", () => {
     debugMessages,
     lastSettings,
     rememberSettings,
+    lastLineup,
+    rememberLineup,
     resetServerUrl,
   };
 });
