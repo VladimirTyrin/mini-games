@@ -1,11 +1,11 @@
 //! One test per rule change against the legacy server (`docs/refactoring-plan.md`, section 7).
 
-use mg_core::{CommandError, Game, PlayerSpec, SetupError, Status};
+use mg_core::{CommandError, CoreRng, Game, PlayerSpec, SetupError, Status};
 
 use super::support::*;
 use crate::{
     Cell, Column, Command, CraneState, Direction, EndReason, GameEvent, MAX_QUEUED_COMMANDS, Row,
-    Settings, StackAttack, TickCount, WorkerStatus,
+    Settings, StackAttack, TickCount, WorkerStatus, WorldEvent,
 };
 
 const RIGHT: Command = Command::Move(Direction::Right);
@@ -260,4 +260,32 @@ fn workers_may_still_overlap() {
 fn bot_seats_are_rejected() {
     let result = StackAttack::new(&Settings::default(), &[PlayerSpec::HUMAN, PlayerSpec::BOT]);
     assert!(matches!(result, Err(SetupError::InvalidPlayers(_))));
+}
+
+#[test]
+fn crates_fall_against_a_wall_half_as_often() {
+    let mut game = new_game(15, 8, 1);
+    steps(&mut game, 15);
+    let mut falls = [0u32; 15];
+    for seed in 0..6000 {
+        let events = game.roll_world(&mut CoreRng::new(seed));
+        let Some(WorldEvent::CraneSpawned { target_x, .. }) = events.first() else {
+            panic!("a crane is due");
+        };
+        let column = usize::try_from(target_x.get()).unwrap();
+        falls[column] += 1;
+    }
+    let inner_average = falls[1..14].iter().sum::<u32>() as f64 / 13.0;
+    for wall_column in [0, 14] {
+        let share = f64::from(falls[wall_column]) / inner_average;
+        assert!(
+            (0.4..0.6).contains(&share),
+            "column {wall_column}: {share:.2} of an inner one"
+        );
+    }
+    assert!(
+        falls[1..14]
+            .iter()
+            .all(|&count| (count as f64 / inner_average - 1.0).abs() < 0.2)
+    );
 }

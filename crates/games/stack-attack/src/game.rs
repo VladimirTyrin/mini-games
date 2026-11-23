@@ -5,10 +5,10 @@ use mg_core::{
 
 use crate::io::{Command, MAX_QUEUED_COMMANDS, WorldEvent};
 use crate::model::{
-    BoxId, Cell, Column, Crane, CraneId, CraneState, Direction, Field, Level, PatternId, Score,
-    Side, TickCount, Worker, WorkerState, WorkerStatus,
+    BoxId, Cell, Crane, CraneId, CraneState, Direction, Field, Level, PatternId, Score, Side,
+    TickCount, Worker, WorkerState, WorkerStatus,
 };
-use crate::rules::{EndReason, Refusal, TICK_MS};
+use crate::rules::{EndReason, Refusal, TICK_MS, roll_crane_target};
 use crate::settings::{MAX_SEATS, MIN_SEATS, Settings};
 use crate::view::{GameEvent, View, WorkerView};
 
@@ -139,8 +139,7 @@ impl Game for StackAttack {
         if self.end_reason.is_some() || !self.crane_spawn_due() {
             return Vec::new();
         }
-        let width = u32::try_from(self.field.width()).unwrap_or(1);
-        let target_x = Column::new(i32::try_from(rng.below(width)).unwrap_or(0));
+        let target_x = roll_crane_target(self.field.width(), rng);
         let from = if rng.below(2) == 0 {
             Side::Left
         } else {
