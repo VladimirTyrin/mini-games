@@ -28,6 +28,40 @@ describe("sampleCentreline", () => {
     expect(corner).toBeUndefined();
   });
 
+  // Two turns a cell apart meet where one arc ends and the next begins, and a tail sliding into a
+  // turn mid-step starts its arc right at the tail end. Each once sampled the same point twice,
+  // which had no direction: the point faced east whatever the line did, and on an upright stretch
+  // the tail's outline, offset across that direction, pinched in to the middle (a dark notch).
+  it.each([
+    {
+      name: "two turns a cell apart",
+      points: [
+        { x: 3.5, y: 0.5 },
+        { x: 2.5, y: 0.5 },
+        { x: 2.5, y: 1.5 },
+        { x: 1.5, y: 1.5 },
+      ],
+    },
+    {
+      name: "a tail a fraction of a cell before a turn",
+      points: [
+        { x: 2.5, y: 0.5 },
+        { x: 2.5, y: 2.5 },
+        { x: 2.2, y: 2.5 },
+      ],
+    },
+  ])("faces along the line at every point: $name", ({ points }) => {
+    const line = sampleCentreline(points);
+    for (let index = 1; index < line.length; index++) {
+      const ahead = line[index - 1];
+      const point = line[index];
+      if (!ahead || !point) continue;
+      const travelled = Math.atan2(ahead.y - point.y, ahead.x - point.x);
+      expect(Math.hypot(ahead.x - point.x, ahead.y - point.y)).toBeGreaterThan(1e-6);
+      expect(Math.cos(point.angle - travelled)).toBeGreaterThan(0.9);
+    }
+  });
+
   it("is empty for no points", () => {
     expect(sampleCentreline([])).toEqual([]);
   });

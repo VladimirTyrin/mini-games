@@ -69,7 +69,11 @@ export function sampleCentreline(points: readonly CellPosition[]): CentrelinePoi
 }
 
 function pushLine(samples: { x: number; y: number }[], from: CellPosition, to: CellPosition): void {
-  const steps = Math.max(1, Math.ceil(distance(from, to) / STEP));
+  // Nothing to add where an arc ends exactly at the next one's start (two turns a cell apart) or
+  // starts at the tail end: a repeated point has no direction, and faced east whatever the line
+  // did, pinching the tail's outline in on an upright stretch.
+  if (distance(from, to) <= 1e-9) return;
+  const steps = Math.ceil(distance(from, to) / STEP);
   for (let step = 1; step <= steps; step++) {
     const t = step / steps;
     samples.push({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
