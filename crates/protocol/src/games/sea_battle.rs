@@ -1,6 +1,7 @@
 use mg_sea_battle::{
-    BotKind, Cell, CellMark, Command, FLEET_LENGTHS, Fleet, LastShot, Orientation, Phase,
-    RawSettings, Refusal, SeaBattle, SecretCommand, Ship, ShotOutcome, View, Waters, WorldEvent,
+    BotKind, Cell, CellMark, Command, DraftRoom, FLEET_LENGTHS, Fleet, FleetDraft, LastShot,
+    Orientation, Phase, RawSettings, Refusal, SeaBattle, SecretCommand, Ship, ShotOutcome, View,
+    Waters, WorldEvent,
 };
 
 use crate::proto::{
@@ -217,6 +218,35 @@ impl WireBots for SeaBattle {
             game: Some(proto::bot_kind::Game::SeaBattle(kind.into())),
         }
     }
+}
+
+/// What the rules make of a fleet being placed (see `SeaBattleFleetDraftHints`). Takes and gives
+/// wire messages: the page asks it through WASM, with no match behind the editor's sea.
+pub fn sea_battle_fleet_draft_hints(
+    draft: &proto::SeaBattleFleetDraft,
+) -> Result<proto::SeaBattleFleetDraftHints, WireError> {
+    if draft.filled.len() > Cell::COUNT {
+        return Err(WireError::OutOfRange("filled"));
+    }
+    let filled = draft
+        .filled
+        .iter()
+        .map(|cell| cell_from_wire(Some(cell)))
+        .collect::<Result<Vec<Cell>, WireError>>()?;
+    let draft = FleetDraft::new(filled);
+    Ok(proto::SeaBattleFleetDraftHints {
+        ships: draft.ships().into_iter().map(ship_to_wire).collect(),
+        open: draft.open_cells().into_iter().map(cell_to_wire).collect(),
+        ships_to_place: draft
+            .ships_to_place()
+            .into_iter()
+            .map(|ship| proto::SeaBattleShipToPlace {
+                length: u32::from(ship.length),
+                is_placed: ship.is_placed,
+            })
+            .collect(),
+        room_for_the_rest: draft.room() == DraftRoom::Fits,
+    })
 }
 
 fn cell_from_wire(cell: Option<&proto::SeaBattleCell>) -> Result<Cell, WireError> {

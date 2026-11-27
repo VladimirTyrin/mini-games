@@ -19,6 +19,7 @@ mod local_host;
 mod match_header;
 mod match_mirror;
 mod match_result;
+mod sea_battle_draft;
 mod settings_problem;
 
 pub use catalog::{
@@ -27,4 +28,5 @@ pub use catalog::{
 };
 pub use local_host::LocalHost;
 pub use match_mirror::MatchMirror;
+pub use sea_battle_draft::sea_battle_fleet_draft_hints;
 pub use settings_problem::SettingsProblem;

@@ -36,14 +36,21 @@ fleet.
 
 - The sea starts empty. A tap on a free cell adds a deck, a tap on a ship's cell takes it away,
   which shortens the ship or splits it in two. Cells joined by a side are one ship.
-- Free cells are lit where one more deck keeps to the fleet's rules so far:
+- The page keeps only the filled cells. On every tap it asks the core what the rules make of them
+  (`FleetDraft`, through WASM: `SeaBattleFleetDraft` in, `SeaBattleFleetDraftHints` out): the
+  ships, which of the fleet's are on the sea, the free cells to light and whether the rest fits.
+- Free cells are lit where one more deck keeps to the fleet's rules so far
+  (`FleetDraft::keeps_to_rules`):
   - a ship may not bend, touch another (not even at a corner) or grow past four;
   - there may be no more ships of two decks or longer than the fleet has. Lone decks are not
-    counted, since two of them may still become one ship when the cell between them is filled.
-- Whether the ships not yet started still have room is checked apart (a bounded search). When
-  they have none, the editor says so under the sea. Both checks are hints for the player only.
-- The fleet's ship lengths come from a fleet the core makes, and so does **Random**
-  (`Game::default_secret_command` through the mirror). **Clear** empties the sea.
+    counted there, since two of them may still become one ship when the cell between them is
+    filled; but that cell is a deck too, so there may be no more groups than the fleet has ships
+    plus the decks still to place.
+- Whether the ships not yet started still have room is checked apart (`FleetDraft::room`, a
+  bounded search). When they have none, the editor says so under the sea. Both checks are hints
+  for the player only.
+- **Random** is a fleet the core makes (`Game::default_secret_command` through the mirror).
+  **Clear** empties the sea.
 - **Ready** stays off until the core accepts the fleet (`Match::check_secret_command`), so the page
   never decides what a fleet is.
 - Online, a complete fleet left on screen is sent for the player 2 s before the limit, so they get

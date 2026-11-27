@@ -25,8 +25,8 @@ pub use bots::{BOT_BUDGET, BotKind, HunterBot};
 pub use game::SeaBattle;
 pub use io::{Command, SecretCommand, WorldEvent};
 pub use model::{
-    Cell, CellMark, FLEET_LENGTHS, Fleet, FleetError, HiddenFleets, LastShot, Orientation, Phase,
-    Ship, ShotOutcome, Waters,
+    Cell, CellMark, DraftRoom, FLEET_LENGTHS, Fleet, FleetDraft, FleetError, HiddenFleets,
+    LastShot, Orientation, Phase, Ship, ShipToPlace, ShotOutcome, Waters,
 };
 pub use rules::Refusal;
 pub use settings::{RawSettings, Settings};

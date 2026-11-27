@@ -52,6 +52,31 @@ message SeaBattlePlaceFleet {
   repeated SeaBattleShip ships = 1;
 }
 
+// A fleet being placed in the editor, deck by deck. Never sent: the page asks the core in WASM
+// what the rules make of it (SeaBattleFleetDraftHints).
+message SeaBattleFleetDraft {
+  // At most 100.
+  repeated SeaBattleCell filled = 1;
+}
+
+message SeaBattleShipToPlace {
+  uint32 length = 1;
+  // Whether a ship that long is on the sea.
+  bool is_placed = 2;
+}
+
+// Hints for the player while placing; whether the fleet is legal is the secret command's check.
+message SeaBattleFleetDraftHints {
+  // The ships the filled cells make.
+  repeated SeaBattleShip ships = 1;
+  // Free cells where one more deck keeps to the fleet's rules so far.
+  repeated SeaBattleCell open = 2;
+  // The fleet's ships, longest first.
+  repeated SeaBattleShipToPlace ships_to_place = 3;
+  // Whether the ships not yet started still fit (a bounded search: when unsure, true).
+  bool room_for_the_rest = 4;
+}
+
 // To one seat only (MatchSeatSecret): its own fleet.
 message SeaBattleSeatSecret {
   repeated SeaBattleShip ships = 1;

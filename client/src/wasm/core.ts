@@ -1,4 +1,4 @@
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { BinaryReader } from "@bufbuild/protobuf/wire";
 
 import {
@@ -30,6 +30,11 @@ import {
   type SettingProblem,
   SettingProblemSchema,
 } from "@/proto/minigames/v2/refusal_pb";
+import {
+  SeaBattleFleetDraftHintsSchema,
+  SeaBattleFleetDraftSchema,
+  type SeaBattleFleetDraftHints,
+} from "@/proto/minigames/v2/sea_battle_pb";
 import init, * as wasm from "./pkg/mg_wasm";
 import wasmUrl from "./pkg/mg_wasm_bg.wasm?url";
 
@@ -106,6 +111,17 @@ export function settingsProblem(settings: GameSettings, seats: number): Settings
 /** The numeric bounds the game enforces for `settings`; some follow other fields. */
 export function settingRanges(settings: GameSettings): SettingRange[] {
   return JSON.parse(wasm.settingRangesJson(toBinary(GameSettingsSchema, settings))) as SettingRange[];
+}
+
+/** What Sea Battle's rules make of a fleet being placed: open cells, ships, room for the rest. */
+export function seaBattleFleetDraftHints(
+  filled: readonly { x: number; y: number }[],
+): SeaBattleFleetDraftHints {
+  const draft = toBinary(
+    SeaBattleFleetDraftSchema,
+    create(SeaBattleFleetDraftSchema, { filled: [...filled] }),
+  );
+  return fromBinary(SeaBattleFleetDraftHintsSchema, wasm.seaBattleFleetDraftHints(draft));
 }
 
 /** Receiving side of lockstep. Call `free()` when done: WASM memory is not garbage-collected. */

@@ -182,3 +182,50 @@ fn authority_frames_replay_through_json() {
     assert!(client.game().status().is_finished());
     assert_eq!(client.game().state_hash(), authority.game().state_hash());
 }
+
+#[test]
+fn a_fleet_draft_gets_the_rules_hints() {
+    let cell = |x, y| proto::SeaBattleCell { x, y };
+    let empty =
+        crate::sea_battle_fleet_draft_hints(&proto::SeaBattleFleetDraft::default()).unwrap();
+    assert_eq!(empty.open.len(), Cell::COUNT);
+    assert!(empty.ships.is_empty());
+    assert!(empty.room_for_the_rest);
+    assert_eq!(
+        empty
+            .ships_to_place
+            .iter()
+            .map(|ship| (ship.length, ship.is_placed))
+            .collect::<Vec<_>>(),
+        [4, 3, 3, 2, 2, 2, 1, 1, 1, 1].map(|length| (length, false))
+    );
+
+    let pair = proto::SeaBattleFleetDraft {
+        filled: vec![cell(0, 0), cell(1, 0)],
+    };
+    let hints = crate::sea_battle_fleet_draft_hints(&binary(&pair)).unwrap();
+    assert_eq!(
+        hints.ships,
+        [super::ship_to_wire(ship(0, 0, 2, Orientation::Horizontal))]
+    );
+    assert!(!hints.open.contains(&cell(0, 1)), "a bend");
+    assert!(hints.open.contains(&cell(2, 0)));
+}
+
+#[test]
+fn a_fleet_draft_off_the_sea_or_too_big_is_refused() {
+    let off = proto::SeaBattleFleetDraft {
+        filled: vec![proto::SeaBattleCell { x: 10, y: 0 }],
+    };
+    assert_eq!(
+        crate::sea_battle_fleet_draft_hints(&off),
+        Err(WireError::OutOfRange("cell"))
+    );
+    let too_big = proto::SeaBattleFleetDraft {
+        filled: vec![proto::SeaBattleCell { x: 0, y: 0 }; Cell::COUNT + 1],
+    };
+    assert_eq!(
+        crate::sea_battle_fleet_draft_hints(&too_big),
+        Err(WireError::OutOfRange("filled"))
+    );
+}

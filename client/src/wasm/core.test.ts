@@ -9,7 +9,7 @@ import { IdentityKind } from "@/proto/minigames/v2/identity_pb";
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
 import { NumbersMatchHintMode, NumbersMatchRefusal } from "@/proto/minigames/v2/numbers_match_pb";
 
-import { Mirror } from "./core";
+import { Mirror, seaBattleFleetDraftHints } from "./core";
 import { initSync } from "./pkg/mg_wasm";
 
 /** The real rules, compiled to WASM, as the page runs them. */
@@ -45,5 +45,41 @@ describe("Mirror", () => {
     } finally {
       mirror.free();
     }
+  });
+});
+
+describe("seaBattleFleetDraftHints", () => {
+  it("lights the cells the fleet's rules leave open", () => {
+    const empty = seaBattleFleetDraftHints([]);
+    expect(empty.open).toHaveLength(100);
+    expect(empty.roomForTheRest).toBe(true);
+    expect(empty.shipsToPlace.map((ship) => ship.length)).toEqual([4, 3, 3, 2, 2, 2, 1, 1, 1, 1]);
+
+    // The whole fleet but a two-decker, with two lone decks too many: no room for a sixth.
+    const cells: [number, number][] = [
+      [1, 0],
+      [2, 0],
+      [6, 0],
+      [0, 2],
+      [1, 2],
+      [2, 2],
+      [4, 2],
+      [5, 2],
+      [7, 2],
+      [9, 2],
+      [3, 4],
+      [4, 4],
+      [5, 4],
+      [6, 4],
+      [9, 4],
+      [2, 6],
+      [3, 6],
+      [4, 6],
+      [8, 7],
+    ];
+    const hints = seaBattleFleetDraftHints(cells.map(([x, y]) => ({ x, y })));
+    const open = hints.open.map((cell) => `${cell.x},${cell.y}`);
+    expect(open).not.toContain("4,9");
+    expect(open).toContain("8,8");
   });
 });

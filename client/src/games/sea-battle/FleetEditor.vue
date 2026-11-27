@@ -4,19 +4,17 @@ import { computed, ref, watch } from "vue";
 import { t } from "@/i18n";
 import type { MatchController } from "@/match/match-controller";
 import { useToastStore } from "@/stores/toasts";
+import { seaBattleFleetDraftHints } from "@/wasm/core";
 
 import SeaGrid from "./SeaGrid.vue";
 import ShipPip from "./ShipPip.vue";
 import {
-  allowedCells,
   type CellPoint,
+  cellAt,
   cellIndex,
   cellsOf,
   type EditorShip,
   fromWire,
-  roomForTheRest,
-  shipsLeft,
-  shipsOf,
   toWire,
 } from "./fleet-editor";
 
@@ -36,17 +34,14 @@ function randomFleet(): EditorShip[] {
   return placement.case === "placeFleet" ? placement.value.ships.map(fromWire) : [];
 }
 
-/** The ship lengths of a fleet, read from one the core made. */
-const fleetLengths = randomFleet().map((ship) => ship.length);
-
 /** The cells the player has filled, by index. */
 const filled = ref<ReadonlySet<number>>(new Set());
 const sending = ref(false);
 
-const ships = computed(() => shipsOf(filled.value));
-const allowed = computed(() => allowedCells(filled.value, fleetLengths));
-const left = computed(() => shipsLeft(filled.value, fleetLengths));
-const room = computed(() => roomForTheRest(filled.value, fleetLengths));
+/** The rules' reading of the sea: which cells may take a deck, the ships, room for the rest. */
+const draft = computed(() => seaBattleFleetDraftHints([...filled.value].map(cellAt)));
+const ships = computed(() => draft.value.ships.map(fromWire));
+const allowed = computed(() => new Set(draft.value.open.map(cellIndex)));
 /** Nothing is lit while the fleet is on its way: no cell takes taps then. */
 const hints = computed(() => (sending.value ? new Set<number>() : allowed.value));
 const tappable = computed(() =>
@@ -116,14 +111,14 @@ async function send(onFailure: "toast" | "quiet"): Promise<void> {
     </div>
     <div class="flex flex-wrap justify-center gap-1.5" :aria-label="texts.shipsToPlace">
       <ShipPip
-        v-for="(ship, index) in left"
+        v-for="(ship, index) in draft.shipsToPlace"
         :key="index"
         :length="ship.length"
         :look="ship.isPlaced ? 'solid' : 'outline'"
         size="medium"
       />
     </div>
-    <p v-if="room === 'full'" class="text-center text-sm text-amber-300">
+    <p v-if="!draft.roomForTheRest" class="text-center text-sm text-amber-300">
       {{ texts.noRoom }}
     </p>
     <p class="text-center text-sm text-gray-400">{{ texts.hint }}</p>

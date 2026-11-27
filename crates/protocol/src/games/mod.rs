@@ -6,3 +6,5 @@ mod snake;
 mod stack_attack;
 mod tictactoe;
 mod word_hunt;
+
+pub use sea_battle::sea_battle_fleet_draft_hints;
