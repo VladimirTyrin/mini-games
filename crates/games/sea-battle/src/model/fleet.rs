@@ -8,7 +8,7 @@ pub const FLEET_LENGTHS: [u8; 10] = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
 /// Placement attempts for one ship before a random fleet starts over, and how often it may start
 /// over. A classic fleet nearly always fits on the first try.
 const RANDOM_TRIES_PER_SHIP: u32 = 200;
-const RANDOM_RESTARTS: u32 = 50;
+pub(crate) const RANDOM_RESTARTS: u32 = 50;
 
 /// A complete, legal fleet: the classic ships, none touching another. Valid by construction
 /// ([`Fleet::parse`]); the ships are kept sorted, so equal fleets compare equal.
@@ -47,20 +47,7 @@ impl Fleet {
     fn try_random(rng: &mut CoreRng) -> Option<Vec<Ship>> {
         let mut ships: Vec<Ship> = Vec::with_capacity(FLEET_LENGTHS.len());
         for length in FLEET_LENGTHS {
-            let placed = (0..RANDOM_TRIES_PER_SHIP).find_map(|_| {
-                let orientation = if rng.chance(1, 2) {
-                    Orientation::Horizontal
-                } else {
-                    Orientation::Vertical
-                };
-                let x = u8::try_from(rng.below(u32::from(Cell::SIDE))).ok()?;
-                let y = u8::try_from(rng.below(u32::from(Cell::SIDE))).ok()?;
-                let ship = Ship::new(Cell::new(x, y)?, length, orientation)?;
-                let fits = ships
-                    .iter()
-                    .all(|other| !other.cells().any(|cell| ship.touches(cell)));
-                fits.then_some(ship)
-            })?;
+            let placed = place_at_random(rng, length, |ship| stands_clear_of(ship, &ships))?;
             ships.push(placed);
         }
         Some(ships)
@@ -80,4 +67,30 @@ impl Fleet {
             ship.hash(hasher);
         }
     }
+}
+
+/// A ship of `length` somewhere at random that `fits`, or `None` when every try missed.
+pub(crate) fn place_at_random(
+    rng: &mut CoreRng,
+    length: u8,
+    fits: impl Fn(Ship) -> bool,
+) -> Option<Ship> {
+    (0..RANDOM_TRIES_PER_SHIP).find_map(|_| {
+        let orientation = if rng.chance(1, 2) {
+            Orientation::Horizontal
+        } else {
+            Orientation::Vertical
+        };
+        let x = u8::try_from(rng.below(u32::from(Cell::SIDE))).ok()?;
+        let y = u8::try_from(rng.below(u32::from(Cell::SIDE))).ok()?;
+        let ship = Ship::new(Cell::new(x, y)?, length, orientation)?;
+        fits(ship).then_some(ship)
+    })
+}
+
+/// Whether `ship` shares no cell, side or corner with any of `ships`.
+pub(crate) fn stands_clear_of(ship: Ship, ships: &[Ship]) -> bool {
+    ships
+        .iter()
+        .all(|other| !other.cells().any(|cell| ship.touches(cell)))
 }

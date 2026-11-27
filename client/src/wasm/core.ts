@@ -34,6 +34,8 @@ import {
   SeaBattleFleetDraftHintsSchema,
   SeaBattleFleetDraftSchema,
   type SeaBattleFleetDraftHints,
+  SeaBattlePlaceFleetSchema,
+  type SeaBattleShip,
 } from "@/proto/minigames/v2/sea_battle_pb";
 import init, * as wasm from "./pkg/mg_wasm";
 import wasmUrl from "./pkg/mg_wasm_bg.wasm?url";
@@ -113,15 +115,25 @@ export function settingRanges(settings: GameSettings): SettingRange[] {
   return JSON.parse(wasm.settingRangesJson(toBinary(GameSettingsSchema, settings))) as SettingRange[];
 }
 
+function encodeFleetDraft(filled: readonly { x: number; y: number }[]): Uint8Array {
+  return toBinary(SeaBattleFleetDraftSchema, create(SeaBattleFleetDraftSchema, { filled: [...filled] }));
+}
+
 /** What Sea Battle's rules make of a fleet being placed: open cells, ships, room for the rest. */
 export function seaBattleFleetDraftHints(
   filled: readonly { x: number; y: number }[],
 ): SeaBattleFleetDraftHints {
-  const draft = toBinary(
-    SeaBattleFleetDraftSchema,
-    create(SeaBattleFleetDraftSchema, { filled: [...filled] }),
-  );
-  return fromBinary(SeaBattleFleetDraftHintsSchema, wasm.seaBattleFleetDraftHints(draft));
+  return fromBinary(SeaBattleFleetDraftHintsSchema, wasm.seaBattleFleetDraftHints(encodeFleetDraft(filled)));
+}
+
+/**
+ * A whole Sea Battle fleet keeping the filled cells, the rest placed at random by the rules;
+ * `null` when they leave no way to fill it in.
+ */
+export function seaBattleFillFleet(filled: readonly { x: number; y: number }[]): SeaBattleShip[] | null {
+  const seed = crypto.getRandomValues(new Uint32Array(2));
+  const bytes = wasm.seaBattleFillFleet(encodeFleetDraft(filled), seed[0] ?? 0, seed[1] ?? 0);
+  return bytes.length === 0 ? null : fromBinary(SeaBattlePlaceFleetSchema, bytes).ships;
 }
 
 /** Receiving side of lockstep. Call `free()` when done: WASM memory is not garbage-collected. */

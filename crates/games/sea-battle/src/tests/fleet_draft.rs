@@ -1,4 +1,6 @@
-use crate::{Cell, DraftRoom, FleetDraft, Orientation, Ship, ShipToPlace};
+use mg_core::CoreRng;
+
+use crate::{Cell, DraftRoom, Fleet, FleetDraft, Orientation, Ship, ShipToPlace};
 
 fn cell(x: u8, y: u8) -> Cell {
     Cell::new(x, y).unwrap()
@@ -176,5 +178,70 @@ fn tells_which_ships_are_on_the_sea() {
                 is_placed: true
             }
         ]
+    );
+}
+
+fn filled_by(fleet: &Fleet) -> Vec<Cell> {
+    let mut cells: Vec<Cell> = fleet.ships().iter().flat_map(|ship| ship.cells()).collect();
+    cells.sort_unstable();
+    cells
+}
+
+#[test]
+fn filling_in_keeps_every_deck_and_grows_what_needs_it() {
+    // A four-decker begun with two decks, a whole three, and five lone decks: one of those must
+    // grow into a two-decker, since the fleet has four one-deckers.
+    let begun = [
+        (0, 0),
+        (1, 0),
+        (0, 2),
+        (1, 2),
+        (2, 2),
+        (5, 5),
+        (7, 5),
+        (9, 5),
+        (5, 7),
+        (7, 7),
+    ];
+    for seed in 0..20 {
+        let fleet = draft(&begun).fill(&mut CoreRng::new(seed)).unwrap();
+        let cells = filled_by(&fleet);
+        for &(x, y) in &begun {
+            assert!(cells.contains(&cell(x, y)), "seed {seed}: lost {x},{y}");
+        }
+        // Every group grows into the shortest ship it can become: the pair stays a two-decker,
+        // four lone decks stay one-deckers and the fifth becomes a two-decker.
+        let ship_of = |x, y| fleet.ship_at(cell(x, y)).unwrap().length();
+        assert_eq!(ship_of(0, 0), 2, "seed {seed}");
+        let mut lone: Vec<u8> = [(5, 5), (7, 5), (9, 5), (5, 7), (7, 7)]
+            .into_iter()
+            .map(|(x, y)| ship_of(x, y))
+            .collect();
+        lone.sort_unstable();
+        assert_eq!(lone, [1, 1, 1, 1, 2], "seed {seed}");
+    }
+}
+
+#[test]
+fn filling_in_a_full_fleet_changes_nothing_and_an_empty_sea_gets_a_whole_one() {
+    let mut rng = CoreRng::new(7);
+    let fleet = Fleet::random(&mut rng).unwrap();
+    let whole = FleetDraft::new(filled_by(&fleet));
+    assert_eq!(
+        whole.fill(&mut rng).as_ref().map(filled_by),
+        Some(filled_by(&fleet))
+    );
+    assert!(FleetDraft::new([]).fill(&mut rng).is_some());
+}
+
+#[test]
+fn filling_in_joins_no_lone_decks_and_needs_room() {
+    // Two lone decks waiting for the cell between them would make an eleventh ship.
+    let both_ends = with(&ALL_BUT_A_THREE, &[(0, 9), (2, 9)]);
+    assert_eq!(both_ends.fill(&mut CoreRng::new(1)), None);
+    assert_eq!(
+        draft(&[(0, 0), (0, 1), (1, 2)]).fill(&mut CoreRng::new(1)),
+        None,
+        "a corner touch"
     );
 }

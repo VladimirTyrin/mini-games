@@ -229,3 +229,31 @@ fn a_fleet_draft_off_the_sea_or_too_big_is_refused() {
         Err(WireError::OutOfRange("filled"))
     );
 }
+
+#[test]
+fn a_fleet_draft_is_filled_in_around_its_decks() {
+    let pair = proto::SeaBattleFleetDraft {
+        filled: vec![
+            proto::SeaBattleCell { x: 0, y: 0 },
+            proto::SeaBattleCell { x: 1, y: 0 },
+        ],
+    };
+    let fleet = crate::sea_battle_fill_fleet(&pair, &mut mg_core::CoreRng::new(3))
+        .unwrap()
+        .unwrap();
+    let ships = super::ships_from_wire(&binary(&fleet).ships).unwrap();
+    assert!(mg_sea_battle::Fleet::parse(&ships).is_ok());
+    assert!(ships.contains(&ship(0, 0, 2, Orientation::Horizontal)));
+
+    let bent = proto::SeaBattleFleetDraft {
+        filled: vec![
+            proto::SeaBattleCell { x: 0, y: 0 },
+            proto::SeaBattleCell { x: 1, y: 0 },
+            proto::SeaBattleCell { x: 1, y: 1 },
+        ],
+    };
+    assert_eq!(
+        crate::sea_battle_fill_fleet(&bent, &mut mg_core::CoreRng::new(3)),
+        Ok(None)
+    );
+}

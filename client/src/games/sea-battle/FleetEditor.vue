@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { t } from "@/i18n";
 import type { MatchController } from "@/match/match-controller";
 import { useToastStore } from "@/stores/toasts";
-import { seaBattleFleetDraftHints } from "@/wasm/core";
+import { seaBattleFillFleet, seaBattleFleetDraftHints } from "@/wasm/core";
 
 import SeaGrid from "./SeaGrid.vue";
 import ShipPip from "./ShipPip.vue";
@@ -37,6 +38,14 @@ function randomFleet(): EditorShip[] {
 /** The cells the player has filled, by index. */
 const filled = ref<ReadonlySet<number>>(new Set());
 const sending = ref(false);
+/** Whether the player tapped any of the ships on the sea, so a random fleet would throw work away. */
+const isPlacedByHand = ref(false);
+const confirmingRandom = ref(false);
+/** The rules found no way to fill in the rest around the decks on the sea as they are now. */
+const fillFailed = ref(false);
+watch(filled, () => {
+  fillFailed.value = false;
+});
 
 /** The rules' reading of the sea: which cells may take a deck, the ships, room for the rest. */
 const draft = computed(() => seaBattleFleetDraftHints([...filled.value].map(cellAt)));
@@ -63,14 +72,30 @@ function tap(cell: CellPoint): void {
   else if (allowed.value.has(index)) next.add(index);
   else return;
   filled.value = next;
+  isPlacedByHand.value = true;
+}
+
+function askRandom(): void {
+  if (isPlacedByHand.value && filled.value.size > 0) confirmingRandom.value = true;
+  else shuffle();
 }
 
 function shuffle(): void {
+  confirmingRandom.value = false;
   filled.value = cellsOf(randomFleet());
+  isPlacedByHand.value = false;
+}
+
+/** The decks on the sea stay; the rules place the rest of the fleet around them. */
+function fillRest(): void {
+  const fleet = seaBattleFillFleet([...filled.value].map(cellAt));
+  if (fleet === null) fillFailed.value = true;
+  else filled.value = cellsOf(fleet.map(fromWire));
 }
 
 function clear(): void {
   filled.value = new Set();
+  isPlacedByHand.value = false;
 }
 
 /** Seconds before the limit at which a complete fleet on screen is sent for the player. */
@@ -121,16 +146,29 @@ async function send(onFailure: "toast" | "quiet"): Promise<void> {
     <p v-if="!draft.roomForTheRest" class="text-center text-sm text-amber-300">
       {{ texts.noRoom }}
     </p>
-    <p class="text-center text-sm text-gray-400">{{ texts.hint }}</p>
-    <div class="flex gap-3">
+    <p v-else-if="fillFailed" class="text-center text-sm text-amber-300">
+      {{ texts.cannotFill }}
+    </p>
+    <!-- On short screens the buttons need the room more than the hint does. -->
+    <p class="text-center text-sm text-gray-400 [@media(max-height:620px)]:hidden">{{ texts.hint }}</p>
+    <div class="flex flex-wrap justify-center gap-3">
       <button
         type="button"
         class="rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-gray-200 hover:bg-white/5"
         :disabled="sending"
         data-testid="fleet-random"
-        @click="shuffle"
+        @click="askRandom"
       >
         {{ texts.random }}
+      </button>
+      <button
+        type="button"
+        class="rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-gray-200 hover:bg-white/5 disabled:opacity-40"
+        :disabled="sending || filled.size === 0 || isComplete || !draft.roomForTheRest || fillFailed"
+        data-testid="fleet-fill"
+        @click="fillRest"
+      >
+        {{ texts.fillRest }}
       </button>
       <button
         type="button"
@@ -150,5 +188,14 @@ async function send(onFailure: "toast" | "quiet"): Promise<void> {
         {{ texts.ready }}
       </button>
     </div>
+    <ConfirmDialog
+      v-if="confirmingRandom"
+      :title="texts.randomQuestion"
+      :message="texts.randomReplaces"
+      :confirm-label="texts.random"
+      :cancel-label="texts.keepMine"
+      @confirm="shuffle"
+      @cancel="confirmingRandom = false"
+    />
   </div>
 </template>

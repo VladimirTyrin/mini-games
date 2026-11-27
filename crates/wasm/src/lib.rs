@@ -28,5 +28,5 @@ pub use catalog::{
 };
 pub use local_host::LocalHost;
 pub use match_mirror::MatchMirror;
-pub use sea_battle_draft::sea_battle_fleet_draft_hints;
+pub use sea_battle_draft::{sea_battle_fill_fleet, sea_battle_fleet_draft_hints};
 pub use settings_problem::SettingsProblem;

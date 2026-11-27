@@ -49,8 +49,14 @@ fleet.
 - Whether the ships not yet started still have room is checked apart (`FleetDraft::room`, a
   bounded search). When they have none, the editor says so under the sea. Both checks are hints
   for the player only.
-- **Random** is a fleet the core makes (`Game::default_secret_command` through the mirror).
-  **Clear** empties the sea.
+- **Random** is a fleet the core makes (`Game::default_secret_command` through the mirror). When
+  the player has tapped ships onto the sea, it asks first: they would be gone.
+- **Fill the rest** keeps every deck on the sea and has the core place the rest at random
+  (`FleetDraft::fill`, through WASM): each group grows into the shortest ship it can still become,
+  so lone decks are never joined, and the ships not yet started go where they touch nothing. When
+  there is no way to (more groups than ships, no room), the editor says so under the sea.
+- **Clear** empties the sea. On short screens (under 620 px tall) the tap hint gives way to the
+  buttons.
 - **Ready** stays off until the core accepts the fleet (`Match::check_secret_command`), so the page
   never decides what a fleet is.
 - Online, a complete fleet left on screen is sent for the player 2 s before the limit, so they get

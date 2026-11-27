@@ -9,7 +9,7 @@ import { IdentityKind } from "@/proto/minigames/v2/identity_pb";
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
 import { NumbersMatchHintMode, NumbersMatchRefusal } from "@/proto/minigames/v2/numbers_match_pb";
 
-import { Mirror, seaBattleFleetDraftHints } from "./core";
+import { Mirror, seaBattleFillFleet, seaBattleFleetDraftHints } from "./core";
 import { initSync } from "./pkg/mg_wasm";
 
 /** The real rules, compiled to WASM, as the page runs them. */
@@ -81,5 +81,26 @@ describe("seaBattleFleetDraftHints", () => {
     const open = hints.open.map((cell) => `${cell.x},${cell.y}`);
     expect(open).not.toContain("4,9");
     expect(open).toContain("8,8");
+  });
+});
+
+describe("seaBattleFillFleet", () => {
+  it("keeps the decks on the sea and places the rest", () => {
+    const ships = seaBattleFillFleet([
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+    ]);
+    expect(ships?.map((ship) => ship.length).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 4]);
+    expect(ships).toContainEqual(
+      expect.objectContaining({ bow: expect.objectContaining({ x: 0, y: 0 }), length: 2 }),
+    );
+    // A bent ship breaks the rules: nothing to fill in.
+    expect(
+      seaBattleFillFleet([
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+      ]),
+    ).toBeNull();
   });
 });

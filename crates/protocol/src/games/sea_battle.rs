@@ -1,3 +1,4 @@
+use mg_core::CoreRng;
 use mg_sea_battle::{
     BotKind, Cell, CellMark, Command, DraftRoom, FLEET_LENGTHS, Fleet, FleetDraft, LastShot,
     Orientation, Phase, RawSettings, Refusal, SeaBattle, SecretCommand, Ship, ShotOutcome, View,
@@ -225,15 +226,7 @@ impl WireBots for SeaBattle {
 pub fn sea_battle_fleet_draft_hints(
     draft: &proto::SeaBattleFleetDraft,
 ) -> Result<proto::SeaBattleFleetDraftHints, WireError> {
-    if draft.filled.len() > Cell::COUNT {
-        return Err(WireError::OutOfRange("filled"));
-    }
-    let filled = draft
-        .filled
-        .iter()
-        .map(|cell| cell_from_wire(Some(cell)))
-        .collect::<Result<Vec<Cell>, WireError>>()?;
-    let draft = FleetDraft::new(filled);
+    let draft = fleet_draft_from_wire(draft)?;
     Ok(proto::SeaBattleFleetDraftHints {
         ships: draft.ships().into_iter().map(ship_to_wire).collect(),
         open: draft.open_cells().into_iter().map(cell_to_wire).collect(),
@@ -247,6 +240,32 @@ pub fn sea_battle_fleet_draft_hints(
             .collect(),
         room_for_the_rest: draft.room() == DraftRoom::Fits,
     })
+}
+
+/// The draft's cells kept and the rest of the fleet placed at random (`FleetDraft::fill`), as the
+/// fleet to send; `None` when the rules leave no way to fill it in.
+pub fn sea_battle_fill_fleet(
+    draft: &proto::SeaBattleFleetDraft,
+    rng: &mut CoreRng,
+) -> Result<Option<proto::SeaBattlePlaceFleet>, WireError> {
+    Ok(fleet_draft_from_wire(draft)?
+        .fill(rng)
+        .map(|fleet| proto::SeaBattlePlaceFleet {
+            ships: fleet.ships().iter().copied().map(ship_to_wire).collect(),
+        }))
+}
+
+/// At most a sea's worth of cells, checked before anything is built from them.
+fn fleet_draft_from_wire(draft: &proto::SeaBattleFleetDraft) -> Result<FleetDraft, WireError> {
+    if draft.filled.len() > Cell::COUNT {
+        return Err(WireError::OutOfRange("filled"));
+    }
+    let filled = draft
+        .filled
+        .iter()
+        .map(|cell| cell_from_wire(Some(cell)))
+        .collect::<Result<Vec<Cell>, WireError>>()?;
+    Ok(FleetDraft::new(filled))
 }
 
 fn cell_from_wire(cell: Option<&proto::SeaBattleCell>) -> Result<Cell, WireError> {

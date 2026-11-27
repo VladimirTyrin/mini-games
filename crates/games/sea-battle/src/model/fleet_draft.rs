@@ -1,12 +1,15 @@
-use crate::model::{Cell, DraftRoom, FLEET_LENGTHS, Orientation, Ship, ShipToPlace};
+use mg_core::CoreRng;
+
+use crate::model::fleet::{RANDOM_RESTARTS, place_at_random, stands_clear_of};
+use crate::model::{Cell, DraftRoom, FLEET_LENGTHS, Fleet, Orientation, Ship, ShipToPlace};
 
 /// Placements the room search tries before it gives up and answers [`DraftRoom::Fits`].
 const ROOM_SEARCH_BUDGET: u32 = 20_000;
 
 /// A fleet being placed deck by deck: any set of filled cells, not yet a fleet. The rules tell the
 /// editor which cells may take the next deck, which ships the cells make and whether the ships not
-/// yet started still fit. Hints for the player only: whether the finished fleet is legal is
-/// [`crate::Fleet::parse`]'s call.
+/// yet started still fit, and fill in the rest at random. Hints for the player only: whether the
+/// finished fleet is legal is [`crate::Fleet::parse`]'s call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FleetDraft {
     filled: [bool; Cell::COUNT],
@@ -153,33 +156,133 @@ impl FleetDraft {
             .collect()
     }
 
+    /// Each group, longest first, claims the shortest of the fleet's ships it can still become.
+    fn claims(&self) -> Claims {
+        let mut not_started: Vec<u8> = FLEET_LENGTHS.iter().rev().copied().collect();
+        let mut groups = self.groups();
+        groups.sort_by_key(|group| std::cmp::Reverse(group.len()));
+        let mut claimed = Vec::with_capacity(groups.len());
+        let mut unclaimed_groups = 0;
+        for group in groups {
+            match not_started
+                .iter()
+                .position(|length| usize::from(*length) >= group.len())
+            {
+                Some(at) => claimed.push(Claim {
+                    group,
+                    length: not_started.remove(at),
+                }),
+                None => unclaimed_groups += 1,
+            }
+        }
+        not_started.reverse();
+        Claims {
+            claimed,
+            unclaimed_groups,
+            not_started,
+        }
+    }
+
     /// Whether the ships not yet started still have room: each group stands for the shortest ship
     /// it can still become, and the others must fit, longest first, on cells that touch nothing
     /// filled. A bounded search: out of tries, it answers [`DraftRoom::Fits`].
     pub fn room(&self) -> DraftRoom {
-        let mut not_started: Vec<u8> = FLEET_LENGTHS.iter().rev().copied().collect();
-        let mut sizes: Vec<usize> = self.groups().iter().map(Vec::len).collect();
-        sizes.sort_unstable_by(|a, b| b.cmp(a));
-        for size in sizes {
-            if let Some(at) = not_started
-                .iter()
-                .position(|length| usize::from(*length) >= size)
-            {
-                not_started.remove(at);
-            }
-        }
-        not_started.reverse();
         let mut blocked = [false; Cell::COUNT];
         for cell in self.filled_cells() {
             block_around(&mut blocked, cell);
         }
         let mut budget = ROOM_SEARCH_BUDGET;
-        if fits(&not_started, blocked, &mut budget) {
+        if fits(&self.claims().not_started, blocked, &mut budget) {
             DraftRoom::Fits
         } else {
             DraftRoom::Full
         }
     }
+
+    /// A fleet holding every filled cell, with the rest placed at random: each group grows into
+    /// the shortest ship it can still become (lone decks are never joined), the ships not yet
+    /// started go where they touch nothing. `None` when the cells break the rules, more groups
+    /// than ships are on the sea, or no attempt found room.
+    pub fn fill(&self, rng: &mut CoreRng) -> Option<Fleet> {
+        if !self.keeps_to_rules() {
+            return None;
+        }
+        let claims = self.claims();
+        if claims.unclaimed_groups > 0 {
+            return None;
+        }
+        (0..RANDOM_RESTARTS)
+            .find_map(|_| self.try_fill(&claims, rng))
+            .and_then(|ships| Fleet::parse(&ships).ok())
+    }
+
+    fn try_fill(&self, claims: &Claims, rng: &mut CoreRng) -> Option<Vec<Ship>> {
+        let mut ships: Vec<Ship> = Vec::with_capacity(FLEET_LENGTHS.len());
+        // The grown groups first: they have the fewest places to go.
+        for claim in &claims.claimed {
+            let places: Vec<Ship> = ships_covering(&claim.group, claim.length)
+                .filter(|ship| self.is_clear_for(*ship, &claim.group, &ships))
+                .collect();
+            let pick = rng.below(u32::try_from(places.len()).ok()?);
+            ships.push(*places.get(usize::try_from(pick).ok()?)?);
+        }
+        for &length in &claims.not_started {
+            let placed = place_at_random(rng, length, |ship| self.is_clear_for(ship, &[], &ships))?;
+            ships.push(placed);
+        }
+        Some(ships)
+    }
+
+    /// Whether `ship` touches none of `ships` and no filled cell but those of its own `group`.
+    fn is_clear_for(&self, ship: Ship, group: &[Cell], ships: &[Ship]) -> bool {
+        stands_clear_of(ship, ships)
+            && !self
+                .filled_cells()
+                .any(|cell| !group.contains(&cell) && ship.touches(cell))
+    }
+}
+
+/// A group of filled cells and the length of the fleet's ship it is to become.
+#[derive(Debug)]
+struct Claim {
+    group: Vec<Cell>,
+    length: u8,
+}
+
+/// [`FleetDraft::claims`]: the groups with their ships, how many groups found none, and the
+/// fleet's ships no group claimed, longest first.
+#[derive(Debug)]
+struct Claims {
+    claimed: Vec<Claim>,
+    unclaimed_groups: usize,
+    not_started: Vec<u8>,
+}
+
+/// The ships of `length` that cover a straight `group` in row order: along its line, from flush
+/// with its first cell back to flush with its last; a lone deck either way.
+fn ships_covering(group: &[Cell], length: u8) -> impl Iterator<Item = Ship> + '_ {
+    let first = group.first().copied();
+    let horizontal = group
+        .iter()
+        .all(|cell| Some(cell.y()) == first.map(Cell::y));
+    // A lone deck of a one-decker is one ship, whichever way it is said to face.
+    let vertical = group
+        .iter()
+        .all(|cell| Some(cell.x()) == first.map(Cell::x))
+        && !(horizontal && length == 1);
+    let spare = usize::from(length).saturating_sub(group.len());
+    [
+        (Orientation::Horizontal, horizontal),
+        (Orientation::Vertical, vertical),
+    ]
+    .into_iter()
+    .filter(|(_, is_along)| *is_along)
+    .flat_map(move |(orientation, _)| {
+        (0..=spare).filter_map(move |back| {
+            let bow = orientation.advance(first?, -i8::try_from(back).ok()?)?;
+            Ship::new(bow, length, orientation)
+        })
+    })
 }
 
 /// Whether ships of `lengths` fit, in this order, on cells not `blocked`; yes once out of budget.
