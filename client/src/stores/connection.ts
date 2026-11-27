@@ -18,6 +18,7 @@ import { storage, tabStorage } from "@/platform/storage";
 const resumeStorage = __NATIVE_APP__ ? storage : tabStorage;
 
 import { usePrefsStore } from "./prefs";
+import { useMatchStore } from "./match";
 import { useToastStore } from "./toasts";
 import { errorMessage } from "@/util/error-message";
 
@@ -110,16 +111,25 @@ export const useConnectionStore = defineStore("connection", () => {
     });
     created.events.on("shuttingDown", () => {
       restartedAt = Date.now();
-      toasts.show(t.app.session.serverRestarting);
+      if (!isPlayingOffServer()) toasts.show(t.app.session.serverRestarting);
     });
     created.events.on("serverUpdating", () => {
-      if (!serverUpdating.value) {
+      if (!serverUpdating.value && !isPlayingOffServer()) {
         toasts.show(t.app.session.serverUpdatesSoon);
       }
       serverUpdating.value = true;
     });
     session.value = created;
     created.connect();
+  }
+
+  /**
+   * A game on this device or a replay on screen needs no server: word that it restarts would only
+   * make the player fear for a game it cannot touch. The session reconnects quietly meanwhile.
+   */
+  function isPlayingOffServer(): boolean {
+    const source = useMatchStore().controller?.source;
+    return source !== undefined && source.kind !== "online";
   }
 
   /** Takes the session back from the window that opened it after this one (a duplicated tab). */

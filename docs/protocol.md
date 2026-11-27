@@ -240,7 +240,8 @@ player id before the dot.
 Before restarting for an update, the server pushes `ServerUpdating` to every session, and again
 to every later sign-in. Matches already running play on; `StartMatch` and play-again answer
 `ERROR_CODE_SERVER_UPDATING` until the new server is up. `ServerShuttingDown` comes when it
-actually stops.
+actually stops. The app tells of both as holding up online play only, and says nothing of them
+while a game on the device or a replay is on screen: those need no server.
 
 ## Compatibility
 

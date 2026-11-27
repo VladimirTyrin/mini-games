@@ -52,8 +52,10 @@ export const app = {
   },
   session: {
     expired: "Your session has expired. Please sign in again.",
-    serverRestarting: "The server is restarting",
-    serverUpdatesSoon: "The server updates soon: games in progress finish first, new ones start in a minute",
+    serverRestarting:
+      "The server is restarting: online play is back in a moment. Games on this device go on.",
+    serverUpdatesSoon:
+      "The server updates soon: online games in progress finish first, new ones start in a minute. Games on this device are not affected.",
   },
   signedInElsewhere: {
     openInAnotherWindow: "This game is open in another window.",

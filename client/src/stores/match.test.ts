@@ -161,6 +161,34 @@ describe("match store", () => {
     }
   });
 
+  it("keeps news of a server restart from a game played on this device", async () => {
+    const connection = useConnectionStore();
+    connection.signInAsGuest("Sam");
+    const socket = openedSocket(0);
+    await welcomeOn(socket, false);
+    useMatchStore().startLocal(
+      create(GameSettingsSchema, { game: { case: "snake", value: {} } }),
+      [{ bot: null }],
+      "Sam",
+    );
+
+    socket.push(create(ServerMessageSchema, { message: { case: "serverUpdating", value: {} } }));
+    socket.push(create(ServerMessageSchema, { message: { case: "shuttingDown", value: {} } }));
+
+    expect(useToastStore().toasts).toEqual([]);
+    expect(connection.serverUpdating).toBe(true);
+  });
+
+  it("says online play is what a server restart holds up", async () => {
+    const socket = await inOnlineMatch();
+
+    socket.push(create(ServerMessageSchema, { message: { case: "shuttingDown", value: {} } }));
+
+    expect(useToastStore().toasts.map((toast) => toast.text)).toContain(
+      "The server is restarting: online play is back in a moment. Games on this device go on.",
+    );
+  });
+
   it("ends the online match on screen when the player is removed from its lobby", async () => {
     const socket = await inOnlineMatch();
     const match = useMatchStore();
