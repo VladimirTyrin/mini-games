@@ -12,6 +12,7 @@ use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinError;
 use tokio::time::{Instant, MissedTickBehavior};
 
+use super::bot_pace::BotPace;
 use super::cancel_on_drop::CancelOnDrop;
 use super::disconnect_budget::DisconnectBudgets;
 use super::match_aborted::MatchAborted;
@@ -78,6 +79,7 @@ pub(crate) struct MatchActor {
     /// A turn-based bot is thinking on the blocking pool; its move comes back on `bot_moves`.
     bot_thinking: bool,
     bot_move_min: Duration,
+    bot_answer_min: Duration,
     /// Each seat's secret as spectators last got it (games that show it to them).
     spectator_secrets: Vec<Option<proto::GameSeatSecret>>,
     /// Set when the actor runs.
@@ -139,6 +141,7 @@ impl MatchActor {
             bot_cpu: setup.bot_cpu,
             bot_thinking: false,
             bot_move_min: setup.timing.bot_move_min,
+            bot_answer_min: setup.timing.bot_answer_min,
             spectator_secrets: Vec::new(),
             bot_moves: None,
             bot_cancel: CancelOnDrop::new(CancelToken::new()),
@@ -180,7 +183,7 @@ impl MatchActor {
         // had just lost it.
         self.update_waiting();
         if self.clock == Clock::TurnBased {
-            self.drive_bots();
+            self.drive_bots(BotPace::Followable);
         }
         let tick_every = match self.clock {
             Clock::Realtime { tick_ms } => Duration::from_millis(u64::from(tick_ms.max(1))),
@@ -300,7 +303,7 @@ impl MatchActor {
                 outbound.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
                 if self.clock == Clock::TurnBased {
                     self.seal_and_broadcast();
-                    self.drive_bots();
+                    self.drive_bots(BotPace::Answer);
                 }
             }
             Err(SubmitError::Wire(error)) => {
@@ -350,7 +353,7 @@ impl MatchActor {
                 // would step the game between two ticks.
                 if self.clock == Clock::TurnBased {
                     self.seal_and_broadcast();
-                    self.drive_bots();
+                    self.drive_bots(BotPace::Answer);
                 }
             }
             Err(SubmitError::Wire(error)) => {
@@ -470,7 +473,7 @@ impl MatchActor {
         // As in `submit_secret`: a real-time game sends it with the next tick.
         if self.clock == Clock::TurnBased {
             self.seal_and_broadcast();
-            self.drive_bots();
+            self.drive_bots(BotPace::Followable);
         }
     }
 
@@ -490,7 +493,7 @@ impl MatchActor {
     /// Turn-based: the bot on turn thinks on the blocking pool (under the CPU semaphore) with its
     /// own copy of the game, while the match keeps answering: a slow bot holds up nobody's
     /// leaving, chat or reconnect. Its move comes back to [`Self::on_bot_move`].
-    fn drive_bots(&mut self) {
+    fn drive_bots(&mut self, pace: BotPace) {
         if self.bot_thinking || self.state != RunState::Running {
             return;
         }
@@ -504,7 +507,11 @@ impl MatchActor {
         let bot_cpu = self.bot_cpu.clone();
         let match_id = self.match_id.clone();
         let cancel = self.bot_cancel.token().clone();
-        let earliest_move = tokio::time::Instant::now() + self.bot_move_min;
+        let earliest_move = tokio::time::Instant::now()
+            + match pace {
+                BotPace::Answer => self.bot_answer_min,
+                BotPace::Followable => self.bot_move_min,
+            };
         tokio::spawn(async move {
             let permit = bot_cpu.acquire_owned().await;
             if cancel.is_cancelled() {
@@ -540,7 +547,7 @@ impl MatchActor {
                 if authority.has_pending_inputs() {
                     self.seal_and_broadcast();
                 }
-                self.drive_bots();
+                self.drive_bots(BotPace::Followable);
             }
             Err(error) => {
                 tracing::error!(match_id = %self.match_id, %error, "bot task panicked");
@@ -586,7 +593,7 @@ impl MatchActor {
             // A turn-based game goes on at once when the last player is back (no countdown
             // whose end would do it): a bot on turn must move now, or nobody can.
             if self.clock == Clock::TurnBased {
-                self.drive_bots();
+                self.drive_bots(BotPace::Followable);
             }
         }
     }
@@ -725,7 +732,7 @@ impl MatchActor {
         }
         self.update_waiting();
         if self.clock == Clock::TurnBased {
-            self.drive_bots();
+            self.drive_bots(BotPace::Followable);
         }
     }
 
@@ -782,7 +789,7 @@ impl MatchActor {
             RunState::Countdown { until } if until <= now => {
                 self.state = RunState::Running;
                 if self.clock == Clock::TurnBased {
-                    self.drive_bots();
+                    self.drive_bots(BotPace::Followable);
                 }
             }
             RunState::Paused => {

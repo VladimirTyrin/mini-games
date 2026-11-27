@@ -18,11 +18,13 @@ let host: LocalHost | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 let paused = false;
 /**
- * A turn-based bot moves no sooner than this after its turn began, however fast it decided: a
- * bot answering at once, or bots playing each other, would be too fast to follow. The server
- * waits as long (`Timing::bot_move_min`).
+ * A turn-based bot moves no sooner than this after its turn began, however fast it decided:
+ * "followable" after a bot's move (bots playing each other would be too fast to follow), "answer"
+ * right after the person's, who saw their own move as long as they liked and needs only a moment
+ * for what it brought (a hit, a guessed letter). The server waits as long (`Timing`).
  */
-const BOT_MOVE_MIN_MS = 700;
+const BOT_MOVE_MIN_MS = { followable: 700, answer: 250 } as const;
+type BotPace = keyof typeof BOT_MOVE_MIN_MS;
 let botMove: ReturnType<typeof setTimeout> | null = null;
 /** Watching: the seats' secrets as last sent, so only changes go out. */
 let watchedSeats = 0;
@@ -68,7 +70,7 @@ function botIsOnTurn(): boolean {
   return host !== null && !paused && !host.isFinished() && host.isWaitingForBot();
 }
 
-function driveBots(): void {
+function driveBots(pace: BotPace): void {
   if (botMove !== null || !botIsOnTurn()) return;
   botMove = setTimeout(() => {
     botMove = null;
@@ -76,8 +78,8 @@ function driveBots(): void {
     if (!botIsOnTurn()) return;
     host?.runBots();
     sealAndPost();
-    driveBots();
-  }, BOT_MOVE_MIN_MS);
+    driveBots("followable");
+  }, BOT_MOVE_MIN_MS[pace]);
 }
 
 function startTicker(tickMs: number): void {
@@ -104,7 +106,7 @@ async function handle(message: ToWorker): Promise<void> {
       sealAndPost();
       const tickMs = host.tickMs();
       if (tickMs > 0) startTicker(tickMs);
-      else driveBots();
+      else driveBots("followable");
       break;
     }
     case "submit": {
@@ -133,7 +135,7 @@ async function handle(message: ToWorker): Promise<void> {
         post({ type: "accepted", requestId: message.requestId });
         if (host.tickMs() === 0) {
           sealAndPost();
-          driveBots();
+          driveBots("answer");
         }
       } catch (error) {
         console.error("local authority refused a malformed command:", describe(error));
@@ -167,7 +169,7 @@ async function handle(message: ToWorker): Promise<void> {
         // game; a real-time one sends it with the next tick (sealing now would add a tick).
         if (host.tickMs() === 0) {
           sealAndPost();
-          driveBots();
+          driveBots("answer");
         }
       } catch (error) {
         console.error("local authority refused a malformed command:", describe(error));
@@ -184,7 +186,7 @@ async function handle(message: ToWorker): Promise<void> {
       break;
     case "resume":
       paused = false;
-      if (host && host.tickMs() === 0) driveBots();
+      if (host && host.tickMs() === 0) driveBots("followable");
       break;
     case "replay":
       // Answered either way: the page waits for it.

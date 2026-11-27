@@ -32,8 +32,12 @@ pub struct Timing {
     /// have for it before the game chooses one for them.
     pub secret_setup: Duration,
     /// A turn-based bot's move is played no sooner than this after its turn began, however fast
-    /// it decided: a table of bots, or a bot answering at once, would be too fast to follow.
+    /// it decided, when the move before was a bot's: bots playing each other, or one bot after
+    /// another, would be too fast to follow.
     pub bot_move_min: Duration,
+    /// The same right after a person's move: they saw their own move as long as they liked, and
+    /// need only a moment for what it brought (a hit, a guessed letter).
+    pub bot_answer_min: Duration,
 }
 
 impl Default for Timing {
@@ -53,6 +57,7 @@ impl Default for Timing {
             invite_lifetime: Duration::from_secs(90),
             secret_setup: Duration::from_secs(90),
             bot_move_min: Duration::from_millis(700),
+            bot_answer_min: Duration::from_millis(250),
         }
     }
 }

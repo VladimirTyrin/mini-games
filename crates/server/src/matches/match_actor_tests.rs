@@ -421,9 +421,10 @@ async fn a_player_who_left_play_pauses_nobody_when_their_connection_drops() {
 
 /// A turn-based match whose bot decides at once; the actor reports when it plays the move.
 #[derive(Debug)]
+/// A bot that decides at once, on turn from the start or once a person has moved.
 struct QuickBotAuthority {
     played: mpsc::UnboundedSender<tokio::time::Instant>,
-    moved: bool,
+    is_bot_on_turn: bool,
 }
 
 struct QuickTurn;
@@ -442,18 +443,19 @@ impl DynAuthority for QuickBotAuthority {
         Clock::TurnBased
     }
     fn submit(&mut self, _slot: Slot, _command: &proto::GameCommand) -> Result<(), SubmitError> {
+        self.is_bot_on_turn = true;
         Ok(())
     }
     fn drop_player(&mut self, _slot: Slot) {}
     fn run_bots(&mut self) {}
     fn is_waiting_for_bot(&self) -> bool {
-        !self.moved
+        self.is_bot_on_turn
     }
     fn begin_bot_turn(&mut self) -> Option<Box<dyn DynBotTurn>> {
-        (!self.moved).then(|| Box::new(QuickTurn) as _)
+        self.is_bot_on_turn.then(|| Box::new(QuickTurn) as _)
     }
     fn finish_bot_turn(&mut self, _decision: DynBotDecision) {
-        self.moved = true;
+        self.is_bot_on_turn = false;
         self.played.send(tokio::time::Instant::now()).ok();
     }
     fn has_pending_inputs(&self) -> bool {
@@ -490,7 +492,7 @@ async fn a_bot_that_decides_at_once_still_takes_the_minimum_time_to_move() {
         header: proto::MatchHeader::default(),
         authority: Box::new(QuickBotAuthority {
             played,
-            moved: false,
+            is_bot_on_turn: true,
         }),
         participants: Vec::new(),
         hub: HubHandle::new(hub_sender),
@@ -508,6 +510,60 @@ async fn a_bot_that_decides_at_once_still_takes_the_minimum_time_to_move() {
         played_at - started >= bot_move_min,
         "{:?}",
         played_at - started
+    );
+    handle.control(MatchControl::Stop);
+}
+
+#[tokio::test]
+async fn a_bot_answers_a_person_after_the_shorter_minimum() {
+    let bot_answer_min = Duration::from_millis(60);
+    let (played, mut moves) = mpsc::unbounded_channel();
+    let (hub_sender, _hub_commands) = mpsc::unbounded_channel();
+    let match_id = MatchId::random();
+    let (handle, inbox) = MatchHandle::channel(match_id.clone(), Limits::MATCH_REQUEST_QUEUE);
+    let session = SessionId::random();
+    let (outbound, _received) = Outbound::channel(ConnectionId::next());
+    MatchActor::new(MatchSetup {
+        lobby: LobbyId::random(),
+        match_id,
+        header: proto::MatchHeader::default(),
+        authority: Box::new(QuickBotAuthority {
+            played,
+            is_bot_on_turn: false,
+        }),
+        participants: vec![Participant {
+            session: session.clone(),
+            slot: Some(Slot::new(0)),
+            outbound: Some(outbound),
+        }],
+        hub: HubHandle::new(hub_sender),
+        bot_cpu: Arc::new(Semaphore::new(1)),
+        timing: Timing {
+            // Far beyond the test's patience: the answer must not wait for it.
+            bot_move_min: Duration::from_secs(3600),
+            bot_answer_min,
+            ..Timing::default()
+        },
+    })
+    .spawn(inbox);
+
+    let moved_at = tokio::time::Instant::now();
+    handle
+        .request(MatchRequest::Submit {
+            session,
+            request_id: 1,
+            command: proto::GameCommand::default(),
+        })
+        .unwrap();
+    let played_at = tokio::time::timeout(Duration::from_secs(30), moves.recv())
+        .await
+        .expect("the bot answers without the longer minimum")
+        .expect("the bot moves");
+    // A lower bound only: the real clock can be late, never early.
+    assert!(
+        played_at - moved_at >= bot_answer_min,
+        "{:?}",
+        played_at - moved_at
     );
     handle.control(MatchControl::Stop);
 }
