@@ -23,6 +23,7 @@ export const router = createRouter({
     { path: "/friends", name: "friends", component: () => import("./views/FriendsView.vue") },
     { path: "/lobby", name: "lobby", component: () => import("./views/LobbyView.vue") },
     { path: "/match", name: "match", component: () => import("./views/MatchView.vue") },
+    { path: "/world", name: "world", component: () => import("./views/WorldView.vue") },
     { path: "/settings", name: "settings", component: () => import("./views/SettingsView.vue") },
     ...appOnlyRoutes,
     { path: "/:pathMatch(.*)*", redirect: "/" },

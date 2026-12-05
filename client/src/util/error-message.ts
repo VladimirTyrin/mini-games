@@ -64,6 +64,10 @@ export function errorCodeText(code: ErrorCode, english?: string): string {
       return texts.inviteClosed;
     case ErrorCode.ACCOUNT_NOT_FOUND:
       return texts.accountNotFound;
+    case ErrorCode.WORLD_FULL:
+      return texts.worldFull;
+    case ErrorCode.NOT_IN_WORLD:
+      return texts.notInWorld;
     default:
       // A code this build does not know: the server's English, else the raw code.
       return english || `${texts.unspecified} (${code})`;

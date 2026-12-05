@@ -150,6 +150,9 @@ English, "Змейка · Влад" in Russian (a name cannot be declined, so no
 
 ### Bots
 
+Amoebae's bots carry a name index (`WorldPlayer.bot_name`); the client words it from
+`t.amoebae.botNames`, one list per language.
+
 The client already names bots itself ("Careful bot 2" from the seat's bot kind and number);
 those words move to the dictionary. The server's "Bot 3" in `display_name` stays for logs and
 bot clients.

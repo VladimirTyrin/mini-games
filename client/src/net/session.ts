@@ -54,6 +54,8 @@ interface SessionEvents extends PushEvents {
   refused: RequestError;
   /** Round trip of a ping, in milliseconds. */
   latency: number;
+  /** A binary frame: an `AmoebaeSnapshot`, the only binary frames the server sends. */
+  worldSnapshot: Uint8Array;
 }
 
 interface Pending {
@@ -137,9 +139,17 @@ export class Session {
     });
   }
 
+  /** Fire and forget (request id 0): a message whose answer nobody waits for, like world input. */
+  send(message: ClientPayload): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(toJsonString(ClientMessageSchema, create(ClientMessageSchema, { requestId: 0, message })));
+  }
+
   private open(): void {
     this.setState(this.attempt === 0 ? "connecting" : "reconnecting");
     const socket = new WebSocket(this.url);
+    socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onopen = () => void this.signIn(socket);
     socket.onmessage = (event) => this.onMessage(event.data);
@@ -199,6 +209,10 @@ export class Session {
   }
 
   private onMessage(data: unknown): void {
+    if (data instanceof ArrayBuffer) {
+      this.events.emit("worldSnapshot", new Uint8Array(data));
+      return;
+    }
     if (typeof data !== "string") return;
     let message: ServerMessage;
     try {

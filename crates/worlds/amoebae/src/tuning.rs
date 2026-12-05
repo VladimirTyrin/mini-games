@@ -73,14 +73,12 @@ pub(crate) const POP_SPEED: f32 = 1200.0;
 
 /// The view's half side: VIEW_BASE + VIEW_PER_SQRT_MASS · √(total mass), and at least the spread
 /// of one's pieces plus VIEW_MARGIN.
-pub(crate) const VIEW_BASE: f32 = 700.0;
-pub(crate) const VIEW_PER_SQRT_MASS: f32 = 20.0;
+pub(crate) const VIEW_BASE: f32 = 450.0;
+pub(crate) const VIEW_PER_SQRT_MASS: f32 = 24.0;
 pub(crate) const VIEW_MARGIN: f32 = 300.0;
 /// Snapshots cover the view grown by this share, so nothing pops in at the screen's edge while
 /// the camera follows.
 pub(crate) const SNAPSHOT_MARGIN_SHARE: f32 = 0.15;
-
-pub const TOP_SIZE: usize = 10;
 
 pub const BOT_NAME_COUNT: u8 = 24;
 pub(crate) const BOT_THINK_INTERVAL_TICKS: u64 = 4;

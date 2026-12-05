@@ -77,6 +77,11 @@ Settings are parsed once at the boundary: the wire gives a game's `RawSettings`,
 `Game::new`, the `Authority` and every `Match` only ever see parsed settings. The bounds the UI
 shows come from the same types.
 
+A second engine sits beside lockstep: **Amoebae**, a persistent world that only the server runs
+(`crates/worlds/amoebae`, `f32`, no determinism rules). Each player gets a binary snapshot of
+what is near them every tick; there is no mirror, no replay and no offline mode. See
+[amoebae.md](amoebae.md).
+
 ## Server (`crates/server`)
 
 Actors, no shared locks:
@@ -95,6 +100,10 @@ Actors, no shared locks:
   bots can be watched, and 250 ms right after a person's move (`Timing::bot_answer_min`): they
   saw their own move as long as they liked and need only a moment for what it brought (a hit, a
   guessed letter). The local worker waits as long. All this unless the match moved on meanwhile (then it thinks again), handles SC2-style pauses (real-time: 60 s budget per seat, drop vote after 20 s, 3 s countdown; turn-based: waits only on the away seat's turn, without a limit, drop vote after 3 min; see protocol.md).
+
+- **World actor** (one task): the Amoebae world. Ticks `mg_amoebae::World` at 25 Hz and sends
+  each member a binary `AmoebaeSnapshot` of its area; joins come through the hub, inputs straight
+  from connections. See [amoebae.md](amoebae.md).
 
 - **Social actor** (one task): friends, friend links, push targets and invitations, kept in a
   SQLite database (`MG_DATABASE`, migrated at start by `PRAGMA user_version`; a database written

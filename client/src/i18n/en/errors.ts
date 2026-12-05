@@ -27,6 +27,8 @@ export const errors = {
   friendLinkInvalid: "That friend link does not work any more",
   inviteClosed: "That invitation is closed",
   accountNotFound: "That player was not found",
+  worldFull: "The world is full — try again in a moment",
+  notInWorld: "You are not in the world",
   timedOut: "The server did not answer in time",
   disconnected: "Not connected to the server",
 };

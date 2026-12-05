@@ -7,6 +7,8 @@ Source of truth: `proto/minigames/v2/*.proto` (`buf lint` clean). This page expl
 - WebSocket at `/ws`, text frames, each one a `ClientMessage` / `ServerMessage` in the
   canonical protobuf JSON mapping (field names in lowerCamelCase, enums as names, 64-bit
   integers as strings).
+- The one exception: Amoebae's world snapshots come from the server as binary frames, each a
+  binary protobuf `AmoebaeSnapshot` (see The world below). Clients send text frames only.
 - Replay files (`.mgreplay`) are binary protobuf `ReplayFile`.
 - Limits:
   - 64 KiB per message, on every connection. A bigger one is refused unread
@@ -234,6 +236,20 @@ player id before the dot.
   - `AnswerInvite` accepts or declines, then the client joins `lobby_id` as usual. A closed
     invitation answers `ERROR_CODE_INVITE_CLOSED`.
   - Once an invitation closes, the friend's devices get `GameInviteClosed`.
+
+## The world (Amoebae)
+
+No lobby and no seats (details in [amoebae.md](amoebae.md)):
+
+- `JoinWorld { role }` (player or spectator; sent again, it switches roles) answers
+  `WorldJoined` with the player's slot and the world's fixed numbers, or `ERROR_CODE_WORLD_FULL`.
+  After a resume the server pushes `WorldJoined` again while the session is still in the world.
+- `WorldInput` (target in world units, split and eject presses) is fire-and-forget (request id
+  0), sent when something changed, at most at the tick rate. `Respawn` (players) and
+  `SetWorldCamera` (spectators: follow a slot, or a free square) answer `Ack`, or
+  `ERROR_CODE_NOT_IN_WORLD` for the wrong role. `LeaveWorld` answers `Ack`.
+- Pushes: a binary `AmoebaeSnapshot` every tick, `WorldRoster` once a second and on joins and
+  leaves, `WorldDied` to an eaten player, and `WorldSummary` (how many play) to every session.
 
 ## Server updates
 

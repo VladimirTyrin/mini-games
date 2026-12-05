@@ -6,7 +6,7 @@ Rust core runs the rules everywhere: on the server, in the browser (WASM), in th
 
 Design and status: `docs/refactoring-plan.md`. Architecture: `docs/architecture.md`.
 Adding a game: `docs/adding-a-game.md`. Android app and releases: `docs/android.md`.
-Bots (arena, Rust bot SDK, C ABI, C# bots): `docs/bots.md`. Word Hunt rules and word lists: `docs/word-hunt.md`. Checkers rules and bots: `docs/checkers.md`. Sea Battle rules, hidden fleets and bots: `docs/sea-battle.md`.
+Bots (arena, Rust bot SDK, C ABI, C# bots): `docs/bots.md`. Word Hunt rules and word lists: `docs/word-hunt.md`. Checkers rules and bots: `docs/checkers.md`. Sea Battle rules, hidden fleets and bots: `docs/sea-battle.md`. Amoebae (the online world, its server actor and snapshots): `docs/amoebae.md`.
 Push notifications (FCM, Web Push): `docs/push-notifications.md`. Localization (English, Russian): `docs/localization.md`.
 Known gaps left for later: `docs/tech_debt.md`.
 

@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+
+import { useWorldStore } from "@/stores/world";
+
+import { type ScreenCamera, paint, scaleFor, screenToWorld } from "./renderer";
+
+const world = useWorldStore();
+const canvas = ref<HTMLCanvasElement | null>(null);
+
+/** Steering goes out at most this often, and only when the target moved this far. */
+const STEER_EVERY_MS = 50;
+const STEER_MIN_MOVE = 3;
+/** Free-camera moves go to the server at most this often. */
+const CAMERA_EVERY_MS = 100;
+/** How fast the zoom follows the view (per second, exponential). */
+const ZOOM_EASE = 6;
+const MIN_FREE_HALF_SIDE = 200;
+const DEFAULT_MAP_SIDE = 6000;
+
+let width = 0;
+let height = 0;
+let frameRequest = 0;
+let lastFrameAt = 0;
+const camera: ScreenCamera = { x: DEFAULT_MAP_SIDE / 2, y: DEFAULT_MAP_SIDE / 2, scale: 0.2 };
+let shownHalfSide = 1000;
+
+/** The free camera of a spectator: moved here at once, told to the server now and then. */
+const free = { x: DEFAULT_MAP_SIDE / 2, y: DEFAULT_MAP_SIDE / 2, halfSide: 1500 };
+let freeSentAt = 0;
+let freeDirty = false;
+
+/** Where the player points, in CSS pixels on the canvas; `null` until the first move. */
+let pointer: { x: number; y: number } | null = null;
+let steerSentAt = 0;
+let steerSent = { x: Number.NaN, y: Number.NaN };
+let splitPressed = false;
+let ejectPressed = false;
+
+/** Pointers down, for dragging and pinching the free camera. */
+const touches = new Map<number, { x: number; y: number }>();
+
+const mapSide = () => world.joined?.mapSide || DEFAULT_MAP_SIDE;
+
+function resize(): void {
+  const element = canvas.value;
+  if (!element) return;
+  const box = element.getBoundingClientRect();
+  width = box.width;
+  height = box.height;
+  // Sharp on dense screens, but not beyond 2×: the fill rate costs more than it shows.
+  const density = Math.min(2, window.devicePixelRatio || 1);
+  element.width = Math.round(width * density);
+  element.height = Math.round(height * density);
+}
+
+function sendSteering(now: number, force: boolean): void {
+  if (world.phase !== "player" || !pointer) {
+    if (force && world.phase === "player") {
+      world.steer(camera.x, camera.y, splitPressed, ejectPressed);
+      splitPressed = ejectPressed = false;
+    }
+    return;
+  }
+  const target = screenToWorld(camera, width, height, pointer.x, pointer.y);
+  const moved = Math.hypot(target.x - steerSent.x, target.y - steerSent.y);
+  const due = now - steerSentAt >= STEER_EVERY_MS && (moved >= STEER_MIN_MOVE || Number.isNaN(moved));
+  if (!force && !due) return;
+  world.steer(target.x, target.y, splitPressed, ejectPressed);
+  splitPressed = ejectPressed = false;
+  steerSent = target;
+  steerSentAt = now;
+}
+
+function sendFreeCamera(now: number): void {
+  if (!freeDirty || now - freeSentAt < CAMERA_EVERY_MS) return;
+  freeDirty = false;
+  freeSentAt = now;
+  world.moveFreeCamera(free.x, free.y, free.halfSide);
+}
+
+function draw(now: number): void {
+  frameRequest = requestAnimationFrame(draw);
+  const element = canvas.value;
+  const context = element?.getContext("2d");
+  if (!element || !context) return;
+  const seconds = Math.min(0.1, (now - (lastFrameAt || now)) / 1000);
+  lastFrameAt = now;
+  const density = element.width / Math.max(1, width);
+  context.setTransform(density, 0, 0, density, 0, 0);
+
+  const frame = world.buffer.frameAt(now);
+  if (!frame) {
+    context.fillStyle = "#04070b";
+    context.fillRect(0, 0, width, height);
+    return;
+  }
+  const freeCamera = world.phase === "spectator" && world.camera.kind === "free";
+  const targetHalfSide = freeCamera ? free.halfSide : frame.viewHalfSide;
+  shownHalfSide += (targetHalfSide - shownHalfSide) * (1 - Math.exp(-seconds * ZOOM_EASE));
+  camera.x = freeCamera ? free.x : frame.viewX;
+  camera.y = freeCamera ? free.y : frame.viewY;
+  camera.scale = scaleFor(shownHalfSide, width, height);
+  if (!freeCamera) {
+    free.x = camera.x;
+    free.y = camera.y;
+    free.halfSide = Math.max(MIN_FREE_HALF_SIDE, shownHalfSide);
+  }
+
+  paint(context, {
+    frame,
+    camera,
+    width,
+    height,
+    time: now / 1000,
+    mapSide: mapSide(),
+    foodRadius: world.joined?.foodRadius || 9,
+    ejectedRadius: world.joined?.ejectedRadius || 35,
+    hueOf: (slot) => world.bySlot.get(slot)?.hue,
+    nameOf: (slot) => world.nameOf(slot),
+  });
+
+  sendSteering(now, false);
+  sendFreeCamera(now);
+}
+
+function localPoint(event: PointerEvent | WheelEvent): { x: number; y: number } {
+  const box = canvas.value?.getBoundingClientRect();
+  return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) };
+}
+
+function zoomFree(factor: number): void {
+  free.halfSide = Math.min(mapSide() * 0.75, Math.max(MIN_FREE_HALF_SIDE, free.halfSide * factor));
+  if (world.camera.kind !== "free") world.follow({ kind: "free" });
+  freeDirty = true;
+}
+
+function onPointerDown(event: PointerEvent): void {
+  canvas.value?.setPointerCapture(event.pointerId);
+  const point = localPoint(event);
+  if (world.phase === "player") {
+    pointer = point;
+    return;
+  }
+  touches.set(event.pointerId, point);
+}
+
+function onPointerMove(event: PointerEvent): void {
+  const point = localPoint(event);
+  if (world.phase === "player") {
+    // A mouse steers by hovering; a finger only while it touches.
+    if (event.pointerType === "mouse" || event.buttons !== 0 || event.pressure > 0) pointer = point;
+    return;
+  }
+  const previous = touches.get(event.pointerId);
+  if (!previous) return;
+  if (touches.size >= 2) {
+    const others = [...touches.entries()].filter(([id]) => id !== event.pointerId);
+    const other = others[0]?.[1];
+    if (other) {
+      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const after = Math.hypot(point.x - other.x, point.y - other.y);
+      if (before > 0 && after > 0) zoomFree(before / after);
+    }
+  } else {
+    free.x -= (point.x - previous.x) / camera.scale;
+    free.y -= (point.y - previous.y) / camera.scale;
+    free.x = Math.min(mapSide(), Math.max(0, free.x));
+    free.y = Math.min(mapSide(), Math.max(0, free.y));
+    if (world.camera.kind !== "free") world.follow({ kind: "free" });
+    freeDirty = true;
+  }
+  touches.set(event.pointerId, point);
+}
+
+function onPointerUp(event: PointerEvent): void {
+  touches.delete(event.pointerId);
+}
+
+function onWheel(event: WheelEvent): void {
+  if (world.phase !== "spectator") return;
+  event.preventDefault();
+  zoomFree(Math.exp(event.deltaY * 0.0015));
+}
+
+function split(): void {
+  splitPressed = true;
+  sendSteering(performance.now(), true);
+}
+
+function eject(): void {
+  ejectPressed = true;
+  sendSteering(performance.now(), true);
+}
+
+function onKey(event: KeyboardEvent): void {
+  if (world.phase !== "player" || event.target instanceof HTMLInputElement) return;
+  // By key position, so W works in any keyboard layout.
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) split();
+  } else if (event.code === "KeyW") {
+    event.preventDefault();
+    eject();
+  }
+}
+
+let observer: ResizeObserver | null = null;
+onMounted(() => {
+  resize();
+  observer = new ResizeObserver(resize);
+  if (canvas.value) observer.observe(canvas.value);
+  window.addEventListener("keydown", onKey);
+  frameRequest = requestAnimationFrame(draw);
+});
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frameRequest);
+  observer?.disconnect();
+  window.removeEventListener("keydown", onKey);
+});
+
+defineExpose({ split, eject, zoomFree });
+</script>
+
+<template>
+  <canvas
+    ref="canvas"
+    class="block size-full touch-none select-none"
+    data-testid="world-canvas"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerUp"
+    @wheel="onWheel"
+    @contextmenu.prevent
+  />
+</template>

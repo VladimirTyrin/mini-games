@@ -10,6 +10,7 @@ import { online } from "./online";
 import { lobby } from "./lobby";
 import { setup } from "./setup";
 import { match } from "./match";
+import { amoebae } from "./amoebae";
 import { snake } from "./games/snake";
 import { tictactoe } from "./games/tictactoe";
 import { stackAttack } from "./games/stack-attack";
@@ -34,6 +35,7 @@ export const en = {
   lobby,
   setup,
   match,
+  amoebae,
   games: {
     snake,
     tictactoe,

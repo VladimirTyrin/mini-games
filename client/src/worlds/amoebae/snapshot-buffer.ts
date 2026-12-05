@@ -1,0 +1,115 @@
+import type { AmoebaeSnapshot } from "@/proto/minigames/v2/amoebae_pb";
+
+/** How far behind the newest tick the picture is drawn, in ticks: room for late snapshots. */
+export const RENDER_DELAY_TICKS = 2.5;
+/** Kept for interpolation; older ones are dropped. */
+const KEPT_FRAMES = 8;
+/** Arrival times averaged over this many snapshots to map ticks to the local clock. */
+const CLOCK_WINDOW = 50;
+
+export interface DrawnCell {
+  id: number;
+  owner: number;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** One moment of the world as drawn: cells blended between two snapshots, the rest as is. */
+export interface DrawnFrame {
+  cells: DrawnCell[];
+  viewX: number;
+  viewY: number;
+  viewHalfSide: number;
+  /** The newer of the two snapshots blended: food, blobs and viruses come from it. */
+  latest: AmoebaeSnapshot;
+}
+
+/**
+ * Snapshots as they arrive, and the moment to draw: `RENDER_DELAY_TICKS` behind the newest,
+ * on a clock that maps server ticks to local time by the earliest arrivals (the least delayed
+ * ones), so network jitter does not shake the picture.
+ */
+export class SnapshotBuffer {
+  private frames: AmoebaeSnapshot[] = [];
+  /** `arrival - tick × tickMs` of recent snapshots; the smallest is the clock's offset. */
+  private offsets: number[] = [];
+
+  constructor(private readonly tickMs: number) {}
+
+  clear(): void {
+    this.frames = [];
+    this.offsets = [];
+  }
+
+  get newest(): AmoebaeSnapshot | undefined {
+    return this.frames[this.frames.length - 1];
+  }
+
+  push(snapshot: AmoebaeSnapshot, arrivedAt: number): void {
+    const newest = this.newest;
+    if (newest && snapshot.tick <= newest.tick) {
+      // A restarted server counts from zero again: start over.
+      if (snapshot.tick + 25n < newest.tick) this.clear();
+      else return;
+    }
+    this.frames.push(snapshot);
+    if (this.frames.length > KEPT_FRAMES) this.frames.shift();
+    this.offsets.push(arrivedAt - Number(snapshot.tick) * this.tickMs);
+    if (this.offsets.length > CLOCK_WINDOW) this.offsets.shift();
+  }
+
+  /** The tick (fractional) to draw at local time `now`. */
+  renderTick(now: number): number {
+    const offset = Math.min(...this.offsets);
+    return (now - offset) / this.tickMs - RENDER_DELAY_TICKS;
+  }
+
+  frameAt(now: number): DrawnFrame | null {
+    const newest = this.newest;
+    if (!newest) return null;
+    const tick = this.renderTick(now);
+    let to = this.frames.findIndex((frame) => Number(frame.tick) >= tick);
+    if (to === -1) to = this.frames.length - 1;
+    const after = this.frames[to] ?? newest;
+    const before = this.frames[Math.max(0, to - 1)] ?? after;
+    const span = Number(after.tick - before.tick);
+    const alpha = span > 0 ? Math.min(1, Math.max(0, (tick - Number(before.tick)) / span)) : 1;
+    return blend(before, after, alpha);
+  }
+}
+
+function cellIndex(snapshot: AmoebaeSnapshot): Map<number, number> {
+  const index = new Map<number, number>();
+  snapshot.cellIds.forEach((id, position) => index.set(id, position));
+  return index;
+}
+
+const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
+
+/** Cells of `after`, moved back towards where they were in `before`; new ones as they are. */
+export function blend(before: AmoebaeSnapshot, after: AmoebaeSnapshot, alpha: number): DrawnFrame {
+  const previous = before === after ? null : cellIndex(before);
+  const cells: DrawnCell[] = after.cellIds.map((id, position) => {
+    const x = after.cellX[position] ?? 0;
+    const y = after.cellY[position] ?? 0;
+    const radius = after.cellRadii[position] ?? 0;
+    const owner = after.cellOwners[position] ?? 0;
+    const was = previous?.get(id);
+    if (was === undefined) return { id, owner, x, y, radius };
+    return {
+      id,
+      owner,
+      x: lerp(before.cellX[was] ?? x, x, alpha),
+      y: lerp(before.cellY[was] ?? y, y, alpha),
+      radius: lerp(before.cellRadii[was] ?? radius, radius, alpha),
+    };
+  });
+  return {
+    cells,
+    viewX: lerp(before.viewCenterX, after.viewCenterX, alpha),
+    viewY: lerp(before.viewCenterY, after.viewCenterY, alpha),
+    viewHalfSide: lerp(before.viewHalfSide, after.viewHalfSide, alpha),
+    latest: after,
+  };
+}
