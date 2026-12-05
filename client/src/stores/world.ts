@@ -12,6 +12,7 @@ import {
   type WorldPopulation,
   WorldRole,
 } from "@/proto/minigames/v2/world_pb";
+import { BOT_NAMES } from "@/worlds/amoebae/bot-names";
 import { SnapshotBuffer } from "@/worlds/amoebae/snapshot-buffer";
 
 import { useConnectionStore } from "./connection";
@@ -70,8 +71,7 @@ export const useWorldStore = defineStore("world", () => {
   function nameOf(slot: number): string {
     const player = bySlot.value.get(slot);
     if (player?.who.case === "person") return player.who.value.displayName;
-    if (player?.who.case === "botName")
-      return t.amoebae.botNames[player.who.value] ?? t.amoebae.unknownPlayer;
+    if (player?.who.case === "botName") return BOT_NAMES[player.who.value] ?? t.amoebae.unknownPlayer;
     return t.amoebae.unknownPlayer;
   }
 

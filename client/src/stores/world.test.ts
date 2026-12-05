@@ -7,6 +7,8 @@ import { IdentityKind } from "@/proto/minigames/v2/identity_pb";
 import { ClientMessageSchema, ErrorCode, ServerMessageSchema } from "@/proto/minigames/v2/protocol_pb";
 import { WorldRole } from "@/proto/minigames/v2/world_pb";
 
+import { setLocale } from "@/i18n";
+
 import { useConnectionStore } from "./connection";
 import { useWorldStore } from "./world";
 
@@ -146,5 +148,23 @@ describe("world store", () => {
     expect(world.camera).toEqual({ kind: "follow", slot: 4 });
     socket.push(roster("u_bob"));
     expect(world.camera).toEqual({ kind: "leader" });
+  });
+
+  it("names a bot the same in every language", async () => {
+    const socket = await signedIn();
+    const world = useWorldStore();
+    socket.push(
+      create(ServerMessageSchema, {
+        message: {
+          case: "worldRoster",
+          value: { players: [{ slot: 2, who: { case: "botName", value: 12 }, inPlay: true }] },
+        },
+      }),
+    );
+    setLocale("ru");
+    const russian = world.nameOf(2);
+    setLocale("en");
+    expect(world.nameOf(2)).toBe(russian);
+    expect(russian).toBe("Gloop");
   });
 });

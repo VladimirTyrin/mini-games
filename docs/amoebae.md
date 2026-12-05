@@ -52,7 +52,8 @@ Every number lives in `crates/worlds/amoebae/src/tuning.rs`, to be tuned by play
   bots are cautious (eat, chase what they can swallow whole, flee early), half aggressive (let
   threats come closer, split onto prey, feed a virus to burst a bigger cell behind it). Bots think
   every 4 ticks, taking turns. Their names are indices into the client's list
-  (`t.amoebae.botNames`); the world sends no words.
+  (`worlds/amoebae/bot-names.ts`): English names, the same in every language, so everyone sees a
+  bot under the same name; the world sends no words.
 - An empty world keeps living with its bots.
 - A player who loses the connection keeps the cell, its pieces no longer steered, for `world_away_grace`
   (10 s). The client asks to join again after it reconnects, which takes the same cell back; a
