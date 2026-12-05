@@ -23,6 +23,7 @@ use crate::outbound::Outbound;
 use crate::player_id::PlayerId;
 use crate::social::{SocialCommand, SocialHandle};
 use crate::timing::Timing;
+use crate::world::{WorldCommand, WorldHandle, WorldRole};
 
 /// Owns every session and lobby. Runs as one task and handles one command at a time, so lobby
 /// state needs no locks; anything slow (bots, broadcasts of frames, replay validation) runs
@@ -30,6 +31,7 @@ use crate::timing::Timing;
 pub(crate) struct Hub {
     pub(super) handle: HubHandle,
     pub(super) social: SocialHandle,
+    pub(super) world: WorldHandle,
     pub(super) bot_cpu: Arc<Semaphore>,
     pub(super) timing: Timing,
     pub(super) sessions: HashMap<SessionId, Session>,
@@ -46,18 +48,22 @@ pub(crate) struct Hub {
     /// Waiting to restart for an update (`HubCommand::Drain`): running matches play out, new
     /// ones are refused.
     pub(super) draining: bool,
+    /// The world's latest count of who plays, for sessions signing in.
+    world_summary: proto::WorldSummary,
 }
 
 impl Hub {
     pub(crate) fn new(
         handle: HubHandle,
         social: SocialHandle,
+        world: WorldHandle,
         bot_cpu: Arc<Semaphore>,
         timing: Timing,
     ) -> Self {
         Self {
             handle,
             social,
+            world,
             bot_cpu,
             timing,
             sessions: HashMap::new(),
@@ -67,6 +73,7 @@ impl Hub {
             lobby_list_flush_scheduled: false,
             last_pushed_lobby_list: None,
             draining: false,
+            world_summary: proto::WorldSummary::default(),
         }
     }
 
@@ -128,6 +135,7 @@ impl Hub {
                     let _unanswered = reply.send(self.running_matches());
                 }
                 HubCommand::FlushLobbyList => self.flush_lobby_list(),
+                HubCommand::WorldSummary(summary) => self.world_summary_changed(summary),
                 HubCommand::Housekeeping => self.housekeeping(),
                 HubCommand::Shutdown => {
                     self.shutdown();
@@ -252,6 +260,12 @@ impl Hub {
             }
             return;
         }
+        self.world.send(WorldCommand::Attach {
+            session: session_id.clone(),
+            connection,
+            outbound: outbound.clone(),
+        });
+        outbound.send(&codec::push(Message::WorldSummary(self.world_summary)));
         if let Some(lobby_id) = lobby {
             self.rejoin_lobby(&session_id, &lobby_id, outbound);
         }
@@ -314,6 +328,10 @@ impl Hub {
         }
         session.connection = None;
         session.lost_connection = Some(connection);
+        self.world.send(WorldCommand::Detach {
+            session: session_id.clone(),
+            connection,
+        });
         if let Some(lobby_id) = session.lobby.clone() {
             if let Some(handle) = self
                 .lobbies
@@ -371,6 +389,10 @@ impl Hub {
 
     pub(super) fn end_session(&mut self, session_id: &SessionId) {
         self.leave_lobby(session_id);
+        self.world.send(WorldCommand::Leave {
+            session: session_id.clone(),
+            request_id: 0,
+        });
         if let Some(session) = self.sessions.remove(session_id) {
             if let Some(account) = session.who.exclusive_account() {
                 self.accounts.remove(account);
@@ -447,12 +469,17 @@ impl Hub {
             ClientPayload::ReplayControl(control) => {
                 self.replay_control(session, request_id, control)
             }
+            ClientPayload::JoinWorld(join) => self.join_world(session, request_id, join.role),
             // Handled by the connection before the hub sees anything.
             ClientPayload::ServerInfo(_)
             | ClientPayload::Hello(_)
             | ClientPayload::SignOut(_)
             | ClientPayload::Ping(_)
-            | ClientPayload::RequestTestPush(_) => {}
+            | ClientPayload::RequestTestPush(_)
+            | ClientPayload::LeaveWorld(_)
+            | ClientPayload::WorldInput(_)
+            | ClientPayload::Respawn(_)
+            | ClientPayload::SetWorldCamera(_) => {}
             social @ (ClientPayload::RegisterPushTarget(_)
             | ClientPayload::ListFriends(_)
             | ClientPayload::SendFriendRequest(_)
@@ -465,6 +492,41 @@ impl Hub {
             | ClientPayload::CancelInvite(_)
             | ClientPayload::AnswerInvite(_)) => {
                 self.forward_to_social(session, request_id, social);
+            }
+        }
+    }
+
+    fn join_world(&mut self, session_id: &SessionId, request_id: u32, role: i32) {
+        let Some(role) = WorldRole::parse(role) else {
+            return self.reject(
+                session_id,
+                request_id,
+                proto::ErrorCode::InvalidRequest,
+                "unknown world role",
+            );
+        };
+        let Some(session) = self.sessions.get(session_id) else {
+            return;
+        };
+        let Some(connection) = &session.connection else {
+            return;
+        };
+        self.world.send(WorldCommand::Join {
+            session: session_id.clone(),
+            connection: connection.id,
+            identity: session.identity.clone(),
+            outbound: connection.outbound.clone(),
+            request_id,
+            role,
+        });
+    }
+
+    fn world_summary_changed(&mut self, summary: proto::WorldSummary) {
+        self.world_summary = summary;
+        let encoded = codec::encode(&codec::push(Message::WorldSummary(summary)));
+        for session in self.sessions.values() {
+            if let Some(outbound) = session.outbound() {
+                outbound.send_encoded(encoded.clone());
             }
         }
     }
@@ -717,6 +779,7 @@ impl Hub {
     }
 
     fn shutdown(&mut self) {
+        self.world.send(WorldCommand::Stop);
         let encoded = codec::encode(&codec::push(Message::ShuttingDown(
             proto::ServerShuttingDown {},
         )));

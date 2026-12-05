@@ -1,0 +1,474 @@
+use std::collections::HashMap;
+use std::time::Duration;
+
+use axum::body::Bytes;
+use mg_amoebae::tuning::{
+    EJECTED_MASS, FOOD_RADIUS, MAP_SIDE, MAX_PEOPLE, MAX_PLAYERS, TICKS_PER_SECOND,
+};
+use mg_amoebae::{Mass, PlayerSlot, Standing, ViewArea, World, WorldEvent, WorldPoint};
+use mg_protocol::proto;
+use mg_protocol::proto::server_message::Message;
+use prost::Message as _;
+use tokio::sync::mpsc;
+use tokio::time::{Instant, MissedTickBehavior};
+
+use super::camera::Camera;
+use super::member::Member;
+use super::member_role::MemberRole;
+use super::presence::Presence;
+use super::roster::roster;
+use super::snapshot;
+use super::world_command::WorldCommand;
+use super::world_role::WorldRole;
+use crate::codec;
+use crate::hub::{HubCommand, HubHandle};
+use crate::ids::{ConnectionId, SessionId};
+use crate::limits::Limits;
+use crate::outbound::Outbound;
+use crate::timing::Timing;
+
+/// The roster goes out this often even when nobody joined or left, for the masses in it.
+const ROSTER_EVERY_TICKS: u64 = TICKS_PER_SECOND as u64;
+
+/// Owns the world and its members. Each tick is synchronous work: step the world, then build and
+/// send every member's snapshot.
+pub(crate) struct WorldActor {
+    world: World,
+    members: HashMap<SessionId, Member>,
+    /// The identity of the person in each slot, for the roster.
+    people: Vec<Option<proto::Identity>>,
+    hub: HubHandle,
+    timing: Timing,
+    standings: Vec<Standing>,
+    roster_changed: bool,
+    last_summary: proto::WorldSummary,
+    last_summary_sent: Option<Instant>,
+}
+
+impl WorldActor {
+    pub(crate) fn new(seed: u64, hub: HubHandle, timing: Timing) -> Self {
+        Self {
+            world: World::new(seed),
+            members: HashMap::new(),
+            people: vec![None; MAX_PLAYERS],
+            hub,
+            timing,
+            standings: Vec::with_capacity(MAX_PLAYERS),
+            roster_changed: true,
+            last_summary: proto::WorldSummary::default(),
+            last_summary_sent: None,
+        }
+    }
+
+    pub(crate) async fn run(mut self, mut commands: mpsc::UnboundedReceiver<WorldCommand>) {
+        let mut ticks = tokio::time::interval(Duration::from_secs(1) / TICKS_PER_SECOND);
+        // A late tick is skipped rather than caught up in a burst: the world just moves on.
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticks.tick() => self.tick(),
+                command = commands.recv() => match command {
+                    Some(WorldCommand::Stop) | None => return,
+                    Some(command) => self.handle(command),
+                },
+            }
+        }
+    }
+
+    fn handle(&mut self, command: WorldCommand) {
+        match command {
+            WorldCommand::Join {
+                session,
+                connection,
+                identity,
+                outbound,
+                request_id,
+                role,
+            } => self.join(session, connection, identity, outbound, request_id, role),
+            WorldCommand::Leave {
+                session,
+                request_id,
+            } => self.leave(&session, request_id),
+            WorldCommand::Attach {
+                session,
+                connection,
+                outbound,
+            } => self.attach(&session, connection, outbound),
+            WorldCommand::Detach {
+                session,
+                connection,
+            } => self.detach(&session, connection),
+            WorldCommand::Input {
+                session,
+                connection,
+                input,
+            } => self.input(&session, connection, &input),
+            WorldCommand::Respawn {
+                session,
+                connection,
+                request_id,
+            } => self.respawn(&session, connection, request_id),
+            WorldCommand::SetCamera {
+                session,
+                connection,
+                request_id,
+                camera,
+            } => self.set_camera(&session, connection, request_id, camera),
+            WorldCommand::Stop => {}
+        }
+    }
+
+    fn spectator_count(&self) -> usize {
+        self.members
+            .values()
+            .filter(|member| matches!(member.role, MemberRole::Spectator(_)))
+            .count()
+    }
+
+    fn join(
+        &mut self,
+        session: SessionId,
+        connection: ConnectionId,
+        identity: proto::Identity,
+        outbound: Outbound,
+        request_id: u32,
+        role: WorldRole,
+    ) {
+        let current = self.members.get(&session).map(|member| member.role);
+        let new_role = match (current, role) {
+            (Some(MemberRole::Player(slot)), WorldRole::Player) => MemberRole::Player(slot),
+            (Some(MemberRole::Spectator(camera)), WorldRole::Spectator) => {
+                MemberRole::Spectator(camera)
+            }
+            (_, WorldRole::Player) => match self.world.join_person() {
+                Ok(slot) => MemberRole::Player(slot),
+                Err(full) => {
+                    return outbound.send(&codec::error(
+                        request_id,
+                        proto::ErrorCode::WorldFull,
+                        full.to_string(),
+                    ));
+                }
+            },
+            (_, WorldRole::Spectator) => {
+                if current.is_none() && self.spectator_count() >= Limits::MAX_WORLD_SPECTATORS {
+                    return outbound.send(&codec::error(
+                        request_id,
+                        proto::ErrorCode::WorldFull,
+                        "too many spectators",
+                    ));
+                }
+                MemberRole::Spectator(Camera::Leader)
+            }
+        };
+        if let Some(MemberRole::Player(old)) = current
+            && new_role != MemberRole::Player(old)
+        {
+            self.remove_person(old);
+        }
+        if let MemberRole::Player(slot) = new_role
+            && let Some(entry) = self.people.get_mut(slot.index())
+        {
+            *entry = Some(identity.clone());
+        }
+        let presence = Presence::Connected {
+            connection,
+            outbound: outbound.clone(),
+        };
+        match self.members.get_mut(&session) {
+            Some(member) => {
+                member.role = new_role;
+                member.presence = presence;
+                member.identity = identity;
+            }
+            None => {
+                self.members
+                    .insert(session, Member::new(identity, new_role, presence));
+            }
+        }
+        outbound.send(&codec::reply(
+            request_id,
+            Message::WorldJoined(world_joined(new_role)),
+        ));
+        self.roster_changed = true;
+    }
+
+    fn remove_person(&mut self, slot: PlayerSlot) {
+        self.world.leave(slot);
+        if let Some(entry) = self.people.get_mut(slot.index()) {
+            *entry = None;
+        }
+    }
+
+    fn leave(&mut self, session: &SessionId, request_id: u32) {
+        let Some(member) = self.members.remove(session) else {
+            return;
+        };
+        if let MemberRole::Player(slot) = member.role {
+            self.remove_person(slot);
+        }
+        if request_id != 0
+            && let Some(outbound) = member.presence.outbound()
+        {
+            outbound.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
+        }
+        self.roster_changed = true;
+    }
+
+    fn attach(&mut self, session: &SessionId, connection: ConnectionId, outbound: Outbound) {
+        let Some(member) = self.members.get_mut(session) else {
+            return;
+        };
+        outbound.send(&codec::push(Message::WorldJoined(world_joined(
+            member.role,
+        ))));
+        member.presence = Presence::Connected {
+            connection,
+            outbound,
+        };
+        self.roster_changed = true;
+    }
+
+    fn detach(&mut self, session: &SessionId, connection: ConnectionId) {
+        let Some(member) = self.members.get_mut(session) else {
+            return;
+        };
+        if !member.presence.is_connection(connection) {
+            return;
+        }
+        member.presence = Presence::Away {
+            since: Instant::now(),
+        };
+        // An away player's cells stop where they are instead of swimming on.
+        if let MemberRole::Player(slot) = member.role
+            && let Some(status) = self.world.status_of(slot)
+        {
+            self.world.set_target(slot, status.view.center);
+        }
+    }
+
+    /// The member's role if the command comes from its current connection.
+    fn role_of(&self, session: &SessionId, connection: ConnectionId) -> Option<MemberRole> {
+        self.members
+            .get(session)
+            .filter(|member| member.presence.is_connection(connection))
+            .map(|member| member.role)
+    }
+
+    fn input(&mut self, session: &SessionId, connection: ConnectionId, input: &proto::WorldInput) {
+        let Some(MemberRole::Player(slot)) = self.role_of(session, connection) else {
+            return;
+        };
+        self.world.set_target(
+            slot,
+            WorldPoint::from_target_input(input.target_x, input.target_y),
+        );
+        if input.split {
+            self.world.press_split(slot);
+        }
+        if input.eject {
+            self.world.press_eject(slot);
+        }
+    }
+
+    fn reply(&self, session: &SessionId, message: &proto::ServerMessage) {
+        if let Some(outbound) = self
+            .members
+            .get(session)
+            .and_then(|member| member.presence.outbound())
+        {
+            outbound.send(message);
+        }
+    }
+
+    fn respawn(&mut self, session: &SessionId, connection: ConnectionId, request_id: u32) {
+        let Some(MemberRole::Player(slot)) = self.role_of(session, connection) else {
+            return self.reply(
+                session,
+                &codec::error(request_id, proto::ErrorCode::NotInWorld, "not a player"),
+            );
+        };
+        let answer = match self.world.respawn(slot) {
+            Ok(()) => codec::reply(request_id, Message::Ack(proto::Ack {})),
+            Err(refusal) => codec::error(
+                request_id,
+                proto::ErrorCode::InvalidRequest,
+                refusal.to_string(),
+            ),
+        };
+        self.reply(session, &answer);
+    }
+
+    fn set_camera(
+        &mut self,
+        session: &SessionId,
+        connection: ConnectionId,
+        request_id: u32,
+        request: proto::SetWorldCamera,
+    ) {
+        let Some(MemberRole::Spectator(_)) = self.role_of(session, connection) else {
+            return self.reply(
+                session,
+                &codec::error(request_id, proto::ErrorCode::NotInWorld, "not a spectator"),
+            );
+        };
+        let Some(camera) = Camera::parse(request) else {
+            return self.reply(
+                session,
+                &codec::error(
+                    request_id,
+                    proto::ErrorCode::InvalidRequest,
+                    "no camera given",
+                ),
+            );
+        };
+        if let Some(member) = self.members.get_mut(session) {
+            member.role = MemberRole::Spectator(camera);
+        }
+        self.reply(
+            session,
+            &codec::reply(request_id, Message::Ack(proto::Ack {})),
+        );
+    }
+
+    fn tick(&mut self) {
+        self.drop_long_away();
+        self.world.step();
+        self.pass_on_events();
+        let tick = self.world.tick().0;
+        if self.roster_changed || tick.is_multiple_of(ROSTER_EVERY_TICKS) {
+            self.send_roster();
+        }
+        self.send_snapshots();
+        self.report_summary();
+    }
+
+    fn drop_long_away(&mut self) {
+        let grace = self.timing.world_away_grace;
+        let now = Instant::now();
+        let gone: Vec<SessionId> = self
+            .members
+            .iter()
+            .filter(|(_, member)| {
+                matches!(member.presence, Presence::Away { since } if now.saturating_duration_since(since) >= grace)
+            })
+            .map(|(session, _)| session.clone())
+            .collect();
+        for session in gone {
+            self.leave(&session, 0);
+        }
+    }
+
+    fn pass_on_events(&mut self) {
+        for event in self.world.events() {
+            match *event {
+                WorldEvent::PlayerJoined { .. } | WorldEvent::PlayerLeft { .. } => {
+                    self.roster_changed = true;
+                }
+                WorldEvent::Died { victim, eaten_by } => {
+                    let died = codec::push(Message::WorldDied(proto::WorldDied {
+                        eaten_by_slot: eaten_by.index() as u32,
+                    }));
+                    for member in self.members.values() {
+                        if member.role == MemberRole::Player(victim)
+                            && let Some(outbound) = member.presence.outbound()
+                        {
+                            outbound.send(&died);
+                        }
+                    }
+                }
+            }
+        }
+        self.world.clear_events();
+    }
+
+    fn send_roster(&mut self) {
+        self.roster_changed = false;
+        self.world.standings(&mut self.standings);
+        let people = &self.people;
+        let message = roster(
+            &self.world,
+            &self.standings,
+            self.spectator_count(),
+            |slot| people.get(slot).and_then(Option::as_ref),
+        );
+        let encoded = codec::encode(&codec::push(Message::WorldRoster(message)));
+        for member in self.members.values() {
+            if let Some(outbound) = member.presence.outbound() {
+                outbound.send_encoded(encoded.clone());
+            }
+        }
+    }
+
+    fn send_snapshots(&mut self) {
+        let leader = self.standings.first().map(|standing| standing.slot);
+        let world = &self.world;
+        for member in self.members.values_mut() {
+            let Some(outbound) = member.presence.outbound() else {
+                continue;
+            };
+            let (area, own) = match member.role {
+                MemberRole::Player(slot) => (view_of(world, Some(slot)), Some(slot)),
+                MemberRole::Spectator(Camera::Free(area)) => (area, None),
+                MemberRole::Spectator(Camera::Follow(slot)) => (
+                    view_of(
+                        world,
+                        Some(slot)
+                            .filter(|slot| world.status_of(*slot).is_some())
+                            .or(leader),
+                    ),
+                    None,
+                ),
+                MemberRole::Spectator(Camera::Leader) => (view_of(world, leader), None),
+            };
+            snapshot::fill(world, area, own, &mut member.snapshot);
+            member.encoded.clear();
+            if member.snapshot.encode(&mut member.encoded).is_ok() {
+                outbound.send_binary(Bytes::copy_from_slice(&member.encoded));
+            }
+        }
+    }
+
+    fn report_summary(&mut self) {
+        let summary = proto::WorldSummary {
+            people: u32::try_from(self.world.people_count()).unwrap_or(u32::MAX),
+            spectators: u32::try_from(self.spectator_count()).unwrap_or(u32::MAX),
+        };
+        let now = Instant::now();
+        let due = self.last_summary_sent.is_none_or(|sent| {
+            now.saturating_duration_since(sent) >= self.timing.world_summary_every
+        });
+        if summary != self.last_summary && due {
+            self.last_summary = summary;
+            self.last_summary_sent = Some(now);
+            self.hub.send(HubCommand::WorldSummary(summary));
+        }
+    }
+}
+
+/// The player's view, or the whole map when there is nobody to follow.
+fn view_of(world: &World, slot: Option<PlayerSlot>) -> ViewArea {
+    slot.and_then(|slot| world.status_of(slot)).map_or(
+        ViewArea {
+            center: WorldPoint::new(MAP_SIDE * 0.5, MAP_SIDE * 0.5),
+            half_side: MAP_SIDE * 0.5,
+        },
+        |status| status.view,
+    )
+}
+
+fn world_joined(role: MemberRole) -> proto::WorldJoined {
+    let (role, slot) = match role {
+        MemberRole::Player(slot) => (WorldRole::Player, Some(slot.index() as u32)),
+        MemberRole::Spectator(_) => (WorldRole::Spectator, None),
+    };
+    proto::WorldJoined {
+        role: role.to_wire() as i32,
+        slot,
+        map_side: MAP_SIDE as u32,
+        ticks_per_second: TICKS_PER_SECOND,
+        food_radius: FOOD_RADIUS.round() as u32,
+        ejected_radius: Mass::new(EJECTED_MASS).radius().round() as u32,
+        max_people: MAX_PEOPLE as u32,
+    }
+}

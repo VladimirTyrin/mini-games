@@ -13,6 +13,7 @@ name = "mini_games_server"
 path = "src/main.rs"
 
 [dependencies]
+mg-amoebae.workspace = true
 mg-core.workspace = true
 mg-protocol = { workspace = true, features = ["json"] }
 mg-registry.workspace = true

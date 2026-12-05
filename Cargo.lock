@@ -1352,6 +1352,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "jsonwebtoken",
+ "mg-amoebae",
  "mg-core",
  "mg-protocol",
  "mg-registry",

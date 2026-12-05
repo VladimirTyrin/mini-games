@@ -18,6 +18,8 @@ impl Limits {
     pub(crate) const MAX_CHAT_CHARS: usize = 300;
     pub(crate) const MAX_LOBBY_NAME_CHARS: usize = 48;
     pub(crate) const MAX_OBSERVERS: usize = 32;
+    /// Spectators of the Amoebae world, on top of its players.
+    pub(crate) const MAX_WORLD_SPECTATORS: usize = 50;
 
     /// Outbound queue per connection, by count and by bytes. A client that falls this far
     /// behind is disconnected (it can resume) instead of slowing anyone else down. One message

@@ -10,7 +10,7 @@ pub struct Mass(f32);
 impl Mass {
     pub(crate) const ZERO: Mass = Mass(0.0);
 
-    pub(crate) const fn new(value: f32) -> Self {
+    pub const fn new(value: f32) -> Self {
         Self(value)
     }
 

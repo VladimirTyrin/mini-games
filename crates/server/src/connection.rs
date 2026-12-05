@@ -22,6 +22,7 @@ use crate::outbound::{Outbound, OutboundReceiver};
 use crate::push::{PushTarget, TestPushDelay, test_notification};
 use crate::replay_parts::{ReplayParts, ReplayPartsError, ReplayProgress};
 use crate::token_bucket::TokenBucket;
+use crate::world::WorldCommand;
 
 use proto::ErrorCode;
 
@@ -186,15 +187,15 @@ where
             biased;
             () = outbound.close_requested() => {
                 if !outbound.is_overloaded() {
-                    while let Some(text) = outbound.try_next() {
-                        send_with_timeout(sink, WsMessage::Text(text)).await?;
+                    while let Some(frame) = outbound.try_next() {
+                        send_with_timeout(sink, frame.into_message()).await?;
                     }
                 }
                 return Ok(());
             }
             message = outbound.next() => match message {
                 Some(_) if outbound.is_overloaded() => return Ok(()),
-                Some(text) => send_with_timeout(sink, WsMessage::Text(text)).await?,
+                Some(frame) => send_with_timeout(sink, frame.into_message()).await?,
                 None => return Ok(()),
             },
         }
@@ -285,6 +286,35 @@ impl Connection {
                     return self.reject(request_id, ErrorCode::NotSignedIn, "sign in first");
                 };
                 let payload = match payload {
+                    // World traffic skips the hub: inputs come at the world's tick rate.
+                    ClientPayload::WorldInput(input) => {
+                        return self.context.world.send(WorldCommand::Input {
+                            session,
+                            connection: self.id,
+                            input,
+                        });
+                    }
+                    ClientPayload::Respawn(_) => {
+                        return self.context.world.send(WorldCommand::Respawn {
+                            session,
+                            connection: self.id,
+                            request_id,
+                        });
+                    }
+                    ClientPayload::SetWorldCamera(camera) => {
+                        return self.context.world.send(WorldCommand::SetCamera {
+                            session,
+                            connection: self.id,
+                            request_id,
+                            camera,
+                        });
+                    }
+                    ClientPayload::LeaveWorld(_) => {
+                        return self.context.world.send(WorldCommand::Leave {
+                            session,
+                            request_id,
+                        });
+                    }
                     ClientPayload::RequestTestPush(request) => {
                         return self.request_test_push(request_id, request, now);
                     }

@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package minigames.v2;
+
+import "minigames/v2/identity.proto";
+
+// The persistent online world (Amoebae): no lobby, no seats. Everything here travels as JSON
+// like the rest of the protocol, except the world's snapshots, which are binary frames
+// (`AmoebaeSnapshot` in amoebae.proto).
+
+enum WorldRole {
+  WORLD_ROLE_UNSPECIFIED = 0;
+  WORLD_ROLE_PLAYER = 1;
+  // No cell; the camera follows a player or roams freely (`SetWorldCamera`).
+  WORLD_ROLE_SPECTATOR = 2;
+}
+
+// Enters the world, or switches role inside it. Answered with `WorldJoined`, or
+// ERROR_CODE_WORLD_FULL.
+message JoinWorld {
+  WorldRole role = 1;
+}
+
+message LeaveWorld {}
+
+// Where the player's cells swim, in world units; the latest wins. `split` and `eject` are
+// presses, acted on at the next tick. Clients send it when something changed, at most at the
+// world's tick rate.
+message WorldInput {
+  sint32 target_x = 1;
+  sint32 target_y = 2;
+  bool split = 3;
+  bool eject = 4;
+}
+
+// A dead player asks for a new cell.
+message Respawn {}
+
+// Spectators only.
+message SetWorldCamera {
+  oneof camera {
+    // Follow a player by slot; a slot nobody holds falls back to the leader.
+    uint32 follow_slot = 1;
+    FreeCamera free = 2;
+  }
+}
+
+// A square of the world: the client fits it to its screen's longer side.
+message FreeCamera {
+  sint32 center_x = 1;
+  sint32 center_y = 2;
+  uint32 half_side = 3;
+}
+
+// The world's fixed numbers a client draws with, sent with every join or resume.
+message WorldJoined {
+  WorldRole role = 1;
+  // The player's slot; unset for spectators.
+  optional uint32 slot = 2;
+  uint32 map_side = 3;
+  uint32 ticks_per_second = 4;
+  uint32 food_radius = 5;
+  uint32 ejected_radius = 6;
+  uint32 max_people = 7;
+}
+
+// Everyone in the world, heaviest first: the top and the Online panel. Pushed once a second and
+// whenever someone joins or leaves.
+message WorldRoster {
+  repeated WorldPlayer players = 1;
+  uint32 spectators = 2;
+}
+
+message WorldPlayer {
+  uint32 slot = 1;
+  oneof who {
+    Identity person = 2;
+    // Index into the client's list of bot names (the server sends no words).
+    uint32 bot_name = 3;
+  }
+  // Degrees on the colour wheel.
+  uint32 hue = 4;
+  uint32 mass = 5;
+  bool alive = 6;
+}
+
+// To a player whose last piece was eaten.
+message WorldDied {
+  uint32 eaten_by_slot = 1;
+}
+
+// How many people play, for the home screen. Pushed to everyone signed in when it changes (at
+// most once a second) and after sign-in.
+message WorldSummary {
+  uint32 people = 1;
+  uint32 spectators = 2;
+}

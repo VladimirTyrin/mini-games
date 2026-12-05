@@ -1,0 +1,21 @@
+//! The Amoebae world on the server: one actor ticking `mg_amoebae::World` and sending each
+//! member a snapshot of what they see. See `docs/amoebae.md`.
+
+mod camera;
+mod member;
+mod member_role;
+mod presence;
+mod roster;
+mod snapshot;
+mod world_actor;
+mod world_command;
+mod world_handle;
+mod world_role;
+
+#[cfg(test)]
+mod snapshot_tests;
+
+pub(crate) use world_actor::WorldActor;
+pub(crate) use world_command::WorldCommand;
+pub(crate) use world_handle::WorldHandle;
+pub(crate) use world_role::WorldRole;

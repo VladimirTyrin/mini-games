@@ -21,6 +21,7 @@ use crate::hub::{Hub, HubCommand, HubHandle};
 use crate::limits::Limits;
 use crate::push::{PushQueue, PushSender};
 use crate::social::{Social, SocialCommand, SocialHandle, Store, StoreError};
+use crate::world::{WorldActor, WorldHandle};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ServeError {
@@ -41,6 +42,7 @@ struct AppState {
 fn build_context(
     config: &Config,
     hub: HubHandle,
+    world: WorldHandle,
     shutting_down: watch::Receiver<bool>,
 ) -> Result<ServerContext, ConfigError> {
     let secret = match config.session_secret_bytes()? {
@@ -67,6 +69,7 @@ fn build_context(
         session_tokens: SessionTokens::new(secret, config.session_days.saturating_mul(24 * 3600)),
         bot_keys: BotKeys::parse(&config.bot_keys)?,
         hub,
+        world,
         push: Arc::new(
             PushSender::configure(
                 &config.fcm_service_account,
@@ -101,11 +104,19 @@ pub async fn serve(
 ) -> Result<(), ServeError> {
     let (hub_sender, hub_receiver) = mpsc::unbounded_channel();
     let hub_handle = HubHandle::new(hub_sender);
+    let (world_sender, world_receiver) = mpsc::unbounded_channel();
+    let world_handle = WorldHandle::new(world_sender);
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let bot_cpu = Arc::new(Semaphore::new(cores));
     let (stopping, shutting_down) = watch::channel(false);
     let context = Arc::new(
-        build_context(&config, hub_handle.clone(), shutting_down).map_err(ServeError::Config)?,
+        build_context(
+            &config,
+            hub_handle.clone(),
+            world_handle.clone(),
+            shutting_down,
+        )
+        .map_err(ServeError::Config)?,
     );
     let store = Arc::new(open_store(&config).map_err(ServeError::Database)?);
     let (social_sender, social_receiver) = mpsc::unbounded_channel();
@@ -122,10 +133,15 @@ pub async fn serve(
         )
         .run(social_receiver),
     );
+    // Not awaited on shutdown either: a restart resets the world.
+    tokio::spawn(
+        WorldActor::new(rand::random(), hub_handle.clone(), config.timing).run(world_receiver),
+    );
     let hub_task = tokio::spawn(
         Hub::new(
             hub_handle.clone(),
             social_handle.clone(),
+            world_handle,
             bot_cpu,
             config.timing,
         )
