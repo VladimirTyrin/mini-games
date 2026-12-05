@@ -1,6 +1,6 @@
 # mini-games — guide for contributors and coding agents
 
-Small multiplayer games (Snake, TicTacToe, Stack Attack, 2048, Numbers Match, Word Hunt, Checkers, Sea Battle). One deterministic
+Small multiplayer games (Snake, TicTacToe, Stack Attack, 2048, Numbers Match, Word Hunt, Checkers, Sea Battle) and one persistent online world (Amoebae). One deterministic
 Rust core runs the rules everywhere: on the server, in the browser (WASM), in the Android app
 (same WASM in a WebView), in network bots and in the local arena.
 
@@ -17,6 +17,8 @@ Known gaps left for later: `docs/tech_debt.md`.
 - `crates/games/*` — one crate per game: rules + bots, pure Rust, depends only on `mg-core`.
   Same skeleton in every game: `game.rs`, `settings/`, `model/`, `rules/`, `io/`, `view/`,
   `bots/`, `tests/` (see `docs/adding-a-game.md`).
+- `crates/worlds/amoebae` (`mg-amoebae`) — the Amoebae world simulation and its bots; the server
+  runs it on a thread of its own (`docs/amoebae.md`).
 - `proto/` — wire contract (protobuf; JSON mapping on the WebSocket, binary in replay files).
 - `client/` — Vue 3 + Pinia + Tailwind; `client/android` — Capacitor app.
 - `deploy.sh`, `deploy/` — production deploy (`./deploy.sh`, see `docs/deploy.md`). Deploy right
@@ -46,6 +48,11 @@ Zero warnings: clippy and rustc warnings fail CI.
   from it; nothing reachable from input may panic (`unwrap`/`expect`/indexing are denied in game
   crates outside tests).
 - Every game passes `mg_core::conformance::run_all` and pins a `scripted_hash` golden value.
+
+These invariants are for lockstep games (`crates/games/*`). Amoebae (`crates/worlds/amoebae`) is
+a server-authoritative persistent world, not lockstep: only the server runs it, so it uses `f32`
+and is free of the determinism rules. Do not "fix" that, and do not copy floats into a game crate.
+Its own rule: a steady-state tick allocates nothing (`tests/no_allocations.rs`).
 
 ## Screens
 

@@ -8,6 +8,7 @@ members = [
     "crates/protocol",
     "crates/registry",
     "crates/server",
+    "crates/worlds/*",
     "crates/wasm",
     "xtask",
 ]
