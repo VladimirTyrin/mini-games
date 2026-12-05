@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import AppHeader from "@/components/AppHeader.vue";
@@ -38,6 +38,17 @@ const watchingText = computed(() => {
     : t.amoebae.spectating.following(world.nameOf(slot));
 });
 const ownMass = computed(() => world.own?.mass ?? 0);
+/** What the hint promises matches what the sign-in panel offers on this server. */
+const signInHint = computed(() => {
+  const info = connection.serverInfo;
+  const texts = t.amoebae.signInToPlay;
+  if (!info) return texts.unknown;
+  const google = info.googleClientId !== "";
+  if (info.guestsAllowed && google) return texts.guestOrGoogle;
+  if (info.guestsAllowed) return texts.guest;
+  if (google) return texts.google;
+  return texts.unknown;
+});
 const eatenByName = computed(() => world.eatenBy);
 /** Icons beside labels: the same in every language. */
 const ICONS = {
@@ -49,6 +60,8 @@ const ICONS = {
   leader: "👑",
   share: "🔗",
 } as const;
+/** Keycap labels on the death screen's buttons: the same in every language. */
+const KEYS = { respawn: "Enter", watch: "W", leave: "Esc" } as const;
 
 async function share(): Promise<void> {
   try {
@@ -77,7 +90,27 @@ useBackHandler(() => {
   else void leaveWorld();
 });
 
-onBeforeUnmount(() => void world.leave());
+/** The death screen's buttons from the keyboard: Enter plays again, W watches, Esc leaves. */
+function onDeathKey(event: KeyboardEvent): void {
+  if (!world.isDead || helpOpen.value || event.repeat) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void world.respawn();
+  } else if (event.code === "KeyW") {
+    // By key position, as in play, so W works in any keyboard layout.
+    event.preventDefault();
+    void world.join(WorldRole.SPECTATOR);
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    void leaveWorld();
+  }
+}
+
+onMounted(() => window.addEventListener("keydown", onDeathKey));
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onDeathKey);
+  void world.leave();
+});
 </script>
 
 <template>
@@ -217,13 +250,22 @@ onBeforeUnmount(() => void world.leave());
           @click="world.respawn()"
         >
           {{ t.amoebae.died.respawn }}
+          <kbd
+            class="ml-2 hidden rounded border border-white/25 px-1.5 py-0.5 font-mono text-xs font-normal text-white/80 [@media(hover:hover)_and_(pointer:fine)]:inline-block"
+            >{{ KEYS.respawn }}</kbd
+          >
         </button>
         <button
           type="button"
           class="h-11 w-full rounded-xl bg-gray-800 hover:bg-gray-700"
+          data-testid="world-died-watch"
           @click="world.join(WorldRole.SPECTATOR)"
         >
           {{ t.amoebae.died.watch }}
+          <kbd
+            class="ml-2 hidden rounded border border-white/25 px-1.5 py-0.5 font-mono text-xs font-normal text-white/80 [@media(hover:hover)_and_(pointer:fine)]:inline-block"
+            >{{ KEYS.watch }}</kbd
+          >
         </button>
         <button
           type="button"
@@ -232,6 +274,10 @@ onBeforeUnmount(() => void world.leave());
           @click="leaveWorld"
         >
           {{ t.amoebae.died.leave }}
+          <kbd
+            class="ml-2 hidden rounded border border-white/25 px-1.5 py-0.5 font-mono text-xs font-normal text-white/80 [@media(hover:hover)_and_(pointer:fine)]:inline-block"
+            >{{ KEYS.leave }}</kbd
+          >
         </button>
       </div>
     </div>
@@ -275,7 +321,7 @@ onBeforeUnmount(() => void world.leave());
           </button>
         </div>
         <p v-else class="font-semibold text-amber-200" data-testid="world-sign-in-to-play">
-          {{ t.amoebae.signInToPlay }}
+          {{ signInHint }}
         </p>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button

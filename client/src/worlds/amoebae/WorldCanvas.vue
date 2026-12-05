@@ -216,7 +216,8 @@ function eject(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (world.phase !== "player" || document.querySelector("[role=dialog]")) return;
+  // Dead, the death screen's own keys apply (W watches rather than ejects).
+  if (world.phase !== "player" || world.isDead || document.querySelector("[role=dialog]")) return;
   const focused = event.target instanceof Element ? event.target : null;
   if (focused?.closest("input, textarea, select")) return;
   // Space on a focused button presses the button; W still ejects.

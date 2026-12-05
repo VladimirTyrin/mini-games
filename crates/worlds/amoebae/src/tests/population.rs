@@ -131,3 +131,56 @@ fn a_big_bot_steers_around_a_virus_on_its_way_to_food() {
         "not straight through the virus: {target:?}"
     );
 }
+
+/// A bot of `mass` alone at `position` in a bare world, its looks run by the caller.
+fn lone_bot(position: crate::model::WorldPoint, mass: f32) -> (World, crate::model::PlayerSlot) {
+    let mut world = super::helpers::bare_world();
+    let slot = world.add_bot().unwrap();
+    for cell in &mut world.cells {
+        cell.position = position;
+        cell.mass = crate::model::Mass::new(mass);
+    }
+    world.finish_tick();
+    (world, slot)
+}
+
+fn look(world: &mut World, times: u64) {
+    for _ in 0..times * crate::tuning::BOT_THINK_INTERVAL_TICKS {
+        world.think_bots();
+        world.tick = world.tick + 1;
+    }
+}
+
+#[test]
+fn a_bot_leaves_food_in_a_corner_it_cannot_reach() {
+    use crate::model::WorldPoint;
+    // Radius 200: its centre stays 200 from the walls, too far to cover a pellet in the corner.
+    let (mut world, slot) = lone_bot(WorldPoint::new(300.0, 300.0), 400.0);
+    world.food.push(crate::world::Food {
+        position: WorldPoint::new(10.0, 10.0),
+        removed: false,
+    });
+    world.food.push(crate::world::Food {
+        position: WorldPoint::new(800.0, 300.0),
+        removed: false,
+    });
+    world.finish_tick();
+    look(&mut world, 1);
+    let target = world.player(slot).unwrap().steering.target().unwrap();
+    assert_eq!(target, WorldPoint::new(800.0, 300.0));
+}
+
+#[test]
+fn a_bot_stuck_against_a_wall_wanders_off() {
+    use crate::model::WorldPoint;
+    let (mut world, slot) = lone_bot(WorldPoint::new(3000.0, 100.0), 100.0);
+    // A target past the wall: the cell presses against it and goes nowhere.
+    world.set_target(slot, WorldPoint::new(3000.0, -2000.0));
+    for _ in 0..12 {
+        look(&mut world, 1);
+        world.move_everything();
+        world.refresh_view(slot);
+    }
+    let target = world.player(slot).unwrap().steering.target().unwrap();
+    assert!(target.y > 0.0, "sent somewhere it can go: {target:?}");
+}

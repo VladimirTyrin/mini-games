@@ -49,7 +49,6 @@ message AmoebaeSnapshot {
   repeated uint32 cell_y = 13;
   repeated uint32 cell_radii = 14;
 
-  // Left out (empty) when the view is too wide for food to show.
   repeated uint32 food_x = 20;
   repeated uint32 food_y = 21;
 

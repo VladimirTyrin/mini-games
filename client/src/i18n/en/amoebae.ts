@@ -6,7 +6,13 @@ export const amoebae = {
   tagline: "An endless world: eat smaller cells, flee bigger ones",
   playing: (people: number) =>
     people === 0 ? "Only bots right now" : `${people} ${pluralEn(people, "person plays", "people play")}`,
-  signInToPlay: "Sign in to play — as a guest or with Google",
+  /** By the ways of signing in this server offers (the sign-in panel below shows the same). */
+  signInToPlay: {
+    guestOrGoogle: "Sign in to play — as a guest or with Google",
+    guest: "Sign in as a guest to play",
+    google: "Sign in with Google to play",
+    unknown: "Sign in to play",
+  },
   shareLink: "Share a link",
   shareText: "Play Amoebae with me",
   linkCopied: "Link copied",
@@ -56,7 +62,8 @@ export const amoebae = {
       "New cells are protected for a few seconds. Eaten? Play again at once.",
     ],
     controls: "Controls",
-    controlsDesktop: "Mouse to steer · Space to split · W to eject",
+    controlsDesktop:
+      "Mouse to steer · Space to split · W to eject · Eaten: Enter to play again, W to watch, Esc to leave",
     controlsTouch: "Touch the field to steer · the buttons to split and eject",
     gotIt: "Got it",
   },

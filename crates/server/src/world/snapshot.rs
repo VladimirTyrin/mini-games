@@ -3,9 +3,9 @@ use mg_protocol::proto;
 use prost::Message as _;
 use prost::bytes::{Bytes, BytesMut};
 
-/// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out, and a
-/// spectator with such a view gets a frame only every `WIDE_VIEW_EVERY_TICKS` ticks. A whole-map
-/// view is the biggest frame there is, and the client blends the gaps.
+/// A spectator with a view wider than this gets a frame only every `WIDE_VIEW_EVERY_TICKS` ticks:
+/// a whole-map view (every pellet of food included) is the biggest frame there is, and the
+/// client blends the gaps.
 const WIDE_VIEW_HALF_SIDE: f32 = 3000.0;
 const WIDE_VIEW_EVERY_TICKS: u64 = 3;
 
@@ -74,12 +74,10 @@ pub(super) fn fill(
 
     snapshot.food_x.clear();
     snapshot.food_y.clear();
-    if area.half_side <= WIDE_VIEW_HALF_SIDE {
-        world.for_each_food_in(reach, |food| {
-            snapshot.food_x.push(units(food.position.x));
-            snapshot.food_y.push(units(food.position.y));
-        });
-    }
+    world.for_each_food_in(reach, |food| {
+        snapshot.food_x.push(units(food.position.x));
+        snapshot.food_y.push(units(food.position.y));
+    });
 
     snapshot.ejected_x.clear();
     snapshot.ejected_y.clear();

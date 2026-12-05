@@ -8,4 +8,5 @@ mod pieces;
 mod spawning;
 mod viruses;
 
+pub(crate) use eating::covers;
 pub(crate) use pieces::merge_delay;

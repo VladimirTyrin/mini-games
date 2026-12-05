@@ -148,7 +148,7 @@ async fn a_spectator_has_no_cell_and_a_free_camera_may_show_the_whole_map() {
         whole.view_half_side, 4500,
         "clamped to the map with a margin"
     );
-    assert!(whole.food_x.is_empty(), "food is left out of a wide view");
+    assert!(!whole.food_x.is_empty(), "food shows from afar too");
     assert!(!whole.virus_x.is_empty());
 
     // Spectators cannot steer or respawn.

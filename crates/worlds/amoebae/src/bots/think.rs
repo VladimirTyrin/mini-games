@@ -1,7 +1,9 @@
-use crate::bots::Character;
+use crate::bots::{BotMind, Character};
 use crate::model::{Mass, PlayerSlot, WorldPoint};
+use crate::rules::covers;
 use crate::tuning::{
-    BOT_THINK_INTERVAL_TICKS, EAT_RATIO, MAP_SIDE, MAX_PLAYERS, MIN_EJECT_MASS, VIRUS_MASS,
+    BOT_THINK_INTERVAL_TICKS, EAT_RATIO, FOOD_RADIUS, MAP_SIDE, MAX_PLAYERS, MIN_EJECT_MASS,
+    VIRUS_MASS,
 };
 use crate::view::ViewArea;
 use crate::world::{PlayerKind, World};
@@ -17,6 +19,12 @@ const WALL_MARGIN: f32 = 400.0;
 /// How well the shot must line up (cosine) before an aggressive bot feeds a virus.
 const FEED_AIM: f32 = 0.92;
 const FEED_REACH: f32 = 500.0;
+/// A bot whose main piece moved less than this between looks, still short of its target, is
+/// stuck (pressed against a wall, going back and forth around a virus)...
+const STUCK_DISTANCE: f32 = 1.0;
+/// ...and after this many such looks in a row it wanders off for a while.
+const STUCK_LOOKS: u8 = 10;
+const WANDER_TICKS: u64 = 3 * crate::tuning::TICKS_PER_SECOND as u64;
 
 #[derive(Clone, Copy)]
 struct Piece {
@@ -51,8 +59,48 @@ impl World {
             if !player.life.is_alive() {
                 continue;
             }
-            self.think(slot, mind.character, player.view, player.steering.target());
+            let (view, old_target) = (player.view, player.steering.target());
+            let Some(main) = self.main_piece(slot) else {
+                continue;
+            };
+            let mind = self.notice_stuck(slot, mind, main, old_target);
+            let wandering = self.tick < mind.wander_until;
+            self.think(slot, mind.character, view, old_target, wandering);
         }
+    }
+
+    /// Keeps track of whether the bot gets anywhere; one stuck for a while is sent wandering to a
+    /// random point.
+    fn notice_stuck(
+        &mut self,
+        slot: PlayerSlot,
+        mind: BotMind,
+        main: Piece,
+        target: Option<WorldPoint>,
+    ) -> BotMind {
+        let short_of_target =
+            target.is_some_and(|target| target.distance(main.position) > main.mass.radius());
+        let barely_moved = main.position.distance(mind.last_position) < STUCK_DISTANCE;
+        let wandering = self.tick < mind.wander_until;
+        let mut next = BotMind {
+            last_position: main.position,
+            still_looks: if short_of_target && barely_moved && !wandering {
+                mind.still_looks.saturating_add(1)
+            } else {
+                0
+            },
+            ..mind
+        };
+        if next.still_looks >= STUCK_LOOKS {
+            next.still_looks = 0;
+            next.wander_until = self.tick + WANDER_TICKS;
+            let wander = self.random_point(WALL_MARGIN);
+            self.set_target(slot, wander);
+        }
+        if let Some(player) = self.player_mut(slot) {
+            player.kind = PlayerKind::Bot(next);
+        }
+        next
     }
 
     fn think(
@@ -61,6 +109,7 @@ impl World {
         character: Character,
         view: ViewArea,
         old_target: Option<WorldPoint>,
+        wandering: bool,
     ) {
         let Some(main) = self.main_piece(slot) else {
             return;
@@ -96,7 +145,9 @@ impl World {
                         nearest_threat = Some(seen);
                     }
                 }
-            } else if main.mass.outweighs(cell.mass) {
+            } else if main.mass.outweighs(cell.mass)
+                && within_reach(main_radius, cell.position, cell.radius)
+            {
                 let score = cell.mass.get() / (distance + main_radius);
                 if score > best_prey_score {
                     best_prey_score = score;
@@ -134,6 +185,11 @@ impl World {
             return;
         }
 
+        // A bot sent wandering keeps to its wander point, fleeing threats all the same.
+        if wandering {
+            return;
+        }
+
         if let Some(prey) = best_prey {
             self.set_target(slot, around(main.position, prey.position, avoid));
             let reach = main_radius * SPLIT_REACH_RADII;
@@ -148,7 +204,7 @@ impl World {
             return;
         }
 
-        if let Some(food) = self.nearest_food(main.position, view.half_side * 0.6) {
+        if let Some(food) = self.nearest_food(main.position, main_radius, view.half_side * 0.6) {
             self.set_target(slot, around(main.position, food, avoid));
             return;
         }
@@ -184,12 +240,14 @@ impl World {
             })
     }
 
-    fn nearest_food(&self, from: WorldPoint, reach: f32) -> Option<WorldPoint> {
+    /// The nearest food the piece at `from` can swallow (some by a wall cannot be reached).
+    fn nearest_food(&self, from: WorldPoint, radius: f32, reach: f32) -> Option<WorldPoint> {
         let mut nearest: Option<WorldPoint> = None;
         let mut nearest_distance = reach * reach;
         self.food_grid.for_each_near(from, reach, |index| {
             if let Some(food) = self.food.get(index)
                 && !food.removed
+                && within_reach(radius, food.position, FOOD_RADIUS)
             {
                 let distance = food.position.distance_squared(from);
                 if distance < nearest_distance {
@@ -200,6 +258,13 @@ impl World {
         });
         nearest
     }
+}
+
+/// Whether a piece of `radius` can get close enough to swallow a body of `body_radius` at
+/// `point`: walls keep its centre a radius away from them, so a corner can be out of reach.
+fn within_reach(radius: f32, point: WorldPoint, body_radius: f32) -> bool {
+    let closest = point.clamped_into_map(radius);
+    covers(radius, body_radius, closest.distance_squared(point))
 }
 
 /// `goal`, bent around the viruses `avoid` points away from (zero when there are none): away

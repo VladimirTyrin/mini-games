@@ -107,11 +107,7 @@ impl World {
         } else {
             Character::Cautious
         };
-        let mind = BotMind {
-            character,
-            name,
-            plan: BotPlan::Staying,
-        };
+        let mind = BotMind::new(character, name);
         let slot = self.add_player(PlayerKind::Bot(mind))?;
         self.spawn_player(slot);
         Some(slot)

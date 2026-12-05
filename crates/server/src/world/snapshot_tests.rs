@@ -123,7 +123,7 @@ fn a_frame_still_queued_keeps_its_bytes() {
 }
 
 #[test]
-fn a_wide_view_leaves_food_out() {
+fn a_whole_map_view_shows_everything() {
     let world = World::new(4);
     let mut snapshot = proto::AmoebaeSnapshot::default();
     let close = mg_amoebae::ViewArea {
@@ -137,7 +137,7 @@ fn a_wide_view_leaves_food_out() {
         ..close
     };
     snapshot::fill(&world, whole, None, &mut snapshot);
-    assert!(snapshot.food_x.is_empty());
+    assert!(snapshot.food_x.len() > 1000, "the food of the whole map");
     assert!(!snapshot.virus_x.is_empty());
     assert!(snapshot.own.is_none());
 }

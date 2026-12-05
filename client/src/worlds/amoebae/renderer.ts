@@ -81,10 +81,23 @@ function drawDish(context: CanvasRenderingContext2D, mapSide: number): void {
   context.strokeRect(-2, -2, mapSide + 4, mapSide + 4);
 }
 
+/** Below this many pixels a pellet is drawn as a dot: still there from afar, and much cheaper. */
+const FOOD_DOT_PIXELS = 2;
+
 function drawFood(context: CanvasRenderingContext2D, input: PaintInput): void {
   const { latest } = input.frame;
-  if (input.foodRadius * input.camera.scale < 0.6) return;
   const length = input.foodRadius;
+  if (length * input.camera.scale < FOOD_DOT_PIXELS) {
+    // At least a pixel across, whatever the zoom.
+    const side = Math.max(1.2 / input.camera.scale, length);
+    for (let index = 0; index < latest.foodX.length; index++) {
+      const x = latest.foodX[index] ?? 0;
+      const y = latest.foodY[index] ?? 0;
+      context.fillStyle = `hsl(${Math.floor(hash(x, y) * 360)} 65% 62%)`;
+      context.fillRect(x - side / 2, y - side / 2, side, side);
+    }
+    return;
+  }
   for (let index = 0; index < latest.foodX.length; index++) {
     const x = latest.foodX[index] ?? 0;
     const y = latest.foodY[index] ?? 0;

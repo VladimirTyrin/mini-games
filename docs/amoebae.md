@@ -102,9 +102,9 @@ production it can move to a runtime of its own.
   to the whole map with a margin). A spectator following a player who leaves falls back to the
   leader, not to whoever takes the slot next, and asking to follow a slot nobody holds (picked from
   a roster a moment old) follows the leader too. The area is the view grown by 15 % so nothing pops
-  in at the screen's edge. Wider than 3000 units, food is left out (it would be a pixel or two)
-  and a spectator with such a view gets a frame every third tick: a whole-map view is the biggest
-  frame there is. Players get every frame, however wide their view.
+  in at the screen's edge. Food shows at any zoom (from afar the client draws it as dots); a
+  spectator with a view wider than 3000 units gets a frame every third tick, since a whole-map
+  view is the biggest frame there is. Players get every frame, however wide their view.
 - The roster (`WorldRoster`: everyone by mass, with names or bot-name indices, colours and the
   spectator count) goes out once a second and whenever someone joins or leaves. A player whose
   last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
