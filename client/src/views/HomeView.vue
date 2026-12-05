@@ -41,7 +41,7 @@ const isNativeApp = __NATIVE_APP__;
 /** Pictures beside the labels: the same in every language. */
 const ICONS = {
   settings: "⚙",
-  playOnline: "🌐",
+  onlineLobbies: "👥",
   openReplay: "🎞",
   savedReplays: "📂",
   amoebae: "🦠",
@@ -104,8 +104,10 @@ const ICONS = {
         class="rounded-xl bg-emerald-700 p-3 text-left font-semibold hover:bg-emerald-600 sm:p-4"
         @click="router.push('/online')"
       >
-        {{ ICONS.playOnline }} {{ t.home.playOnline }}
-        <span class="hidden text-sm font-normal text-emerald-100 sm:block">{{ t.home.playOnlineHint }}</span>
+        {{ ICONS.onlineLobbies }} {{ t.home.onlineLobbies }}
+        <span class="hidden text-sm font-normal text-emerald-100 sm:block">{{
+          t.home.onlineLobbiesHint
+        }}</span>
       </button>
       <button
         class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"

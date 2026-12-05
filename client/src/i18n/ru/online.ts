@@ -2,7 +2,7 @@ import type { Messages } from "../messages";
 import { pluralRu } from "../plural";
 
 export const online: Messages["online"] = {
-  title: "Онлайн",
+  title: "Онлайн-лобби",
   settings: "Настройки",
   youAreIn: (lobbyName: string) => `Ты в лобби «${lobbyName}»`,
   open: "Открыть",
