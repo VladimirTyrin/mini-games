@@ -39,7 +39,8 @@ export const useWorldStore = defineStore("world", () => {
   /** How many play in Amoebae; `null` until the server said. */
   const population = shallowRef<WorldPopulation | null>(null);
   /** The slot of whoever ate the player, while the death screen shows. */
-  const eatenBy = ref<number | null>(null);
+  /** Who ate the player, named when it happened: the eater may leave or the slot change hands. */
+  const eatenBy = ref<string | null>(null);
   const own = shallowRef<AmoebaeSelf | null>(null);
   /** The heaviest this device was since it entered the world. */
   const best = ref(0);
@@ -107,14 +108,13 @@ export const useWorldStore = defineStore("world", () => {
         session.events.on("worldRoster", (next) => {
           const followed = camera.value.kind === "follow" ? camera.value : null;
           if (followed && !sameOccupant(bySlot.value.get(followed.slot), next.players, followed.slot)) {
-            // The server falls back to the leader as well.
-            camera.value = { kind: "leader" };
+            follow({ kind: "leader" });
           }
           roster.value = next.players;
           spectators.value = next.spectators;
         }),
         session.events.on("worldPlayerOut", (out) => {
-          if (out.game.case === "amoebae") eatenBy.value = out.game.value.eaterSlot;
+          if (out.game.case === "amoebae") eatenBy.value = nameOf(out.game.value.eaterSlot);
         }),
         session.events.on("worldSnapshot", (bytes) => {
           if (phase.value === "outside") return;

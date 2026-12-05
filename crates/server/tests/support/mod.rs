@@ -228,6 +228,8 @@ impl Client {
             client_version: "test".into(),
             credentials: Some(credentials),
             resume_token: resume_token.into(),
+            // As the app does; the protocol's own tests (and bots) ask for nothing.
+            features: vec![proto::ClientFeature::WorldSummary as i32],
         };
         match self.request(Request::Hello(hello)).await {
             Reply::Welcome(welcome) => Ok(welcome),

@@ -304,6 +304,12 @@ impl WorldActor {
                 "no camera given",
             ));
         };
+        // A player picked from a roster a moment old may be gone: follow the leader, as for a
+        // followed player who leaves, rather than whoever takes the slot next.
+        let camera = match camera {
+            Camera::Follow(slot) if self.world.player_info(slot).is_none() => Camera::Leader,
+            camera => camera,
+        };
         if let Some(member) = self.members.get_mut(session) {
             member.role = MemberRole::Spectator(camera);
         }
@@ -410,7 +416,8 @@ impl WorldActor {
                 MemberRole::Spectator(Camera::Leader) => (view_of(world, leader), None),
             };
             let tick = world.tick().0;
-            if !snapshot::frame_due(area, tick) {
+            // Players get every frame, however wide their view: they steer by it.
+            if own.is_none() && !snapshot::frame_due(area, tick) {
                 continue;
             }
             member.frame.tick = tick;

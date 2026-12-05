@@ -50,6 +50,7 @@ export class SnapshotBuffer {
   clear(): void {
     this.frames = [];
     this.offsets = [];
+    this.delay = RENDER_DELAY_TICKS;
   }
 
   get newest(): TickedSnapshot | undefined {
@@ -66,6 +67,7 @@ export class SnapshotBuffer {
     this.frames.push(frame);
     if (this.frames.length > KEPT_FRAMES) this.frames.shift();
     this.offsets.push(arrivedAt - Number(frame.tick) * this.tickMs);
+    this.followPace();
     if (this.offsets.length > CLOCK_WINDOW) this.offsets.shift();
   }
 
@@ -75,11 +77,21 @@ export class SnapshotBuffer {
     return (now - offset) / this.tickMs - this.delayTicks();
   }
 
+  /** Eased towards the pace of the latest frames, so a change of pace does not jump the picture. */
+  private delay = RENDER_DELAY_TICKS;
+
   private delayTicks(): number {
+    return this.delay;
+  }
+
+  private followPace(): void {
     const newest = this.frames[this.frames.length - 1];
     const before = this.frames[this.frames.length - 2];
     const gap = newest && before ? Number(newest.tick - before.tick) : 1;
-    return Math.max(RENDER_DELAY_TICKS, gap * 1.5);
+    const wanted = Math.max(RENDER_DELAY_TICKS, gap * 1.5);
+    // Back at once when frames come slower (there must be a next frame to blend towards); forward
+    // a little per frame when they come faster.
+    this.delay = wanted > this.delay ? wanted : this.delay + (wanted - this.delay) * 0.1;
   }
 
   frameAt(now: number): DrawnFrame | null {

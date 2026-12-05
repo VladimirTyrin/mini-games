@@ -290,3 +290,54 @@ async fn a_session_taken_over_by_another_tab_leaves_the_world_unless_that_tab_jo
     bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
         .await;
 }
+
+#[tokio::test]
+async fn a_client_that_did_not_ask_gets_no_world_summary() {
+    // Network bots built before worlds existed refuse messages they do not know.
+    let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
+    let mut watcher = server.guest("Watcher").await.client;
+    let mut ada = server.guest("Ada").await.client;
+    joined(ada.request(join(proto::WorldRole::Player)).await);
+    let people = |count: u32| {
+        move |message: &proto::ServerMessage| match &message.message {
+            Some(Reply::WorldSummary(summary)) => summary
+                .worlds
+                .iter()
+                .any(|population| population.people == count)
+                .then_some(()),
+            _ => None,
+        }
+    };
+    watcher.expect(people(1)).await;
+
+    let mut bot_like = server.client().await;
+    let hello = proto::Hello {
+        protocol_version: 2,
+        client_version: "old bot".into(),
+        credentials: Some(proto::hello::Credentials::Guest(proto::GuestCredentials {
+            display_name: "Bot".into(),
+        })),
+        resume_token: String::new(),
+        features: Vec::new(),
+    };
+    let Reply::Welcome(_) = bot_like.request(Request::Hello(hello)).await else {
+        panic!("signed in");
+    };
+    expect_ok(ada.request(Request::LeaveWorld(proto::LeaveWorld {})).await);
+    // Once the watcher has the change, the hub has sent it to everyone it sends it to; a ping
+    // answered after that shows what reached the bot meanwhile.
+    watcher.expect(people(0)).await;
+    let ping = bot_like
+        .send(Request::Ping(proto::Ping { client_time_ms: 1 }))
+        .await;
+    loop {
+        let message = bot_like.receive().await;
+        assert!(
+            !matches!(message.message, Some(Reply::WorldSummary(_))),
+            "unexpected {message:?}"
+        );
+        if message.request_id == ping {
+            break;
+        }
+    }
+}

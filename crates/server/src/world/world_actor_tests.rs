@@ -112,6 +112,11 @@ fn switching_to_spectator_respects_the_spectator_cap() {
 #[test]
 fn a_spectator_joining_again_follows_the_leader() {
     let mut actor = actor();
+    let player = client();
+    join(&mut actor, &player, WorldRole::Player);
+    let MemberRole::Player(slot) = role(&actor, &player) else {
+        panic!("a player");
+    };
     let watcher = client();
     join(&mut actor, &watcher, WorldRole::Spectator);
     actor.handle(WorldCommand::SetCamera {
@@ -122,7 +127,9 @@ fn a_spectator_joining_again_follows_the_leader() {
             outbound: watcher.outbound.clone(),
         },
         camera: proto::SetWorldCamera {
-            camera: Some(proto::set_world_camera::Camera::FollowSlot(3)),
+            camera: Some(proto::set_world_camera::Camera::FollowSlot(
+                slot.index() as u32
+            )),
         },
     });
     assert!(matches!(
@@ -217,4 +224,26 @@ fn a_whole_map_view_gets_a_frame_every_third_tick() {
         actor.tick();
     }
     assert_eq!(binary_frames(&mut watcher), 3);
+}
+
+#[test]
+fn following_a_slot_nobody_holds_follows_the_leader() {
+    let mut actor = actor();
+    let watcher = client();
+    join(&mut actor, &watcher, WorldRole::Spectator);
+    actor.handle(WorldCommand::SetCamera {
+        session: watcher.session.clone(),
+        connection: watcher.connection,
+        reply: ReplyTo {
+            request_id: 0,
+            outbound: watcher.outbound.clone(),
+        },
+        camera: proto::SetWorldCamera {
+            camera: Some(proto::set_world_camera::Camera::FollowSlot(119)),
+        },
+    });
+    assert_eq!(
+        role(&actor, &watcher),
+        MemberRole::Spectator(Camera::Leader)
+    );
 }

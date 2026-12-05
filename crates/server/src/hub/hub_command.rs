@@ -18,6 +18,8 @@ pub(crate) struct SignIn {
     /// Empty for guests.
     pub session_token: String,
     pub resume: Option<ResumeToken>,
+    /// The connection asked for `WorldSummary` pushes (`CLIENT_FEATURE_WORLD_SUMMARY`).
+    pub wants_world_summary: bool,
     pub server_info: proto::ServerInfo,
     pub request_id: u32,
     /// `None` when sign-in was refused (the hub already sent the error).

@@ -430,6 +430,9 @@ impl Connection {
             who,
             session_token,
             resume: ResumeToken::parse(&hello.resume_token),
+            wants_world_summary: hello
+                .features
+                .contains(&(proto::ClientFeature::WorldSummary as i32)),
             server_info: self.context.server_info(),
             request_id,
             reply,

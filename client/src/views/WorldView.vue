@@ -38,7 +38,7 @@ const watchingText = computed(() => {
     : t.amoebae.spectating.following(world.nameOf(slot));
 });
 const ownMass = computed(() => world.own?.mass ?? 0);
-const eatenByName = computed(() => (world.eatenBy === null ? null : world.nameOf(world.eatenBy)));
+const eatenByName = computed(() => world.eatenBy);
 /** Icons beside labels: the same in every language. */
 const ICONS = {
   help: "?",
@@ -57,6 +57,14 @@ async function share(): Promise<void> {
   } catch {
     // The share sheet was closed: nothing to do.
   }
+}
+
+/**
+ * Split and Eject act on pointerdown, at once; a click without a pointer (`detail` 0) is Enter or
+ * Space on the focused button, or assistive technology.
+ */
+function pressedByKeyboard(event: MouseEvent): boolean {
+  return event.detail === 0;
 }
 
 async function leaveWorld(): Promise<void> {
@@ -129,6 +137,7 @@ onBeforeUnmount(() => void world.leave());
           class="flex size-16 flex-col items-center justify-center rounded-full bg-sky-600/80 text-xs font-semibold ring-1 ring-white/20 active:bg-sky-500 sm:size-[4.5rem]"
           data-testid="world-eject"
           @pointerdown.prevent="canvas?.eject()"
+          @click="(event) => pressedByKeyboard(event) && canvas?.eject()"
         >
           <span aria-hidden="true" class="text-xl leading-none">{{ ICONS.eject }}</span>
           {{ t.amoebae.eject }}
@@ -138,6 +147,7 @@ onBeforeUnmount(() => void world.leave());
           class="flex size-16 flex-col items-center justify-center rounded-full bg-emerald-600/80 text-xs font-semibold ring-1 ring-white/20 active:bg-emerald-500 sm:size-[4.5rem]"
           data-testid="world-split"
           @pointerdown.prevent="canvas?.split()"
+          @click="(event) => pressedByKeyboard(event) && canvas?.split()"
         >
           <span aria-hidden="true" class="text-xl leading-none">{{ ICONS.split }}</span>
           {{ t.amoebae.split }}

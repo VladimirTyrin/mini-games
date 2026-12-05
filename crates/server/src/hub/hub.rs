@@ -154,6 +154,7 @@ impl Hub {
             who,
             session_token,
             resume,
+            wants_world_summary,
             server_info,
             request_id,
             reply,
@@ -161,6 +162,7 @@ impl Hub {
         let connection_info = SessionConnection {
             id: connection,
             outbound: outbound.clone(),
+            wants_world_summary,
         };
 
         let resumable = resume
@@ -268,9 +270,11 @@ impl Hub {
             }
             return;
         }
-        outbound.send(&codec::push(Message::WorldSummary(
-            self.world_summary.clone(),
-        )));
+        if wants_world_summary {
+            outbound.send(&codec::push(Message::WorldSummary(
+                self.world_summary.clone(),
+            )));
+        }
         if let Some(lobby_id) = lobby {
             self.rejoin_lobby(&session_id, &lobby_id, outbound);
         }
@@ -559,9 +563,13 @@ impl Hub {
         let encoded = codec::encode(&codec::push(Message::WorldSummary(
             self.world_summary.clone(),
         )));
-        for session in self.sessions.values() {
-            if let Some(outbound) = session.outbound() {
-                outbound.send_encoded(encoded.clone());
+        for connection in self
+            .sessions
+            .values()
+            .filter_map(|session| session.connection.as_ref())
+        {
+            if connection.wants_world_summary {
+                connection.outbound.send_encoded(encoded.clone());
             }
         }
     }

@@ -3,13 +3,13 @@ use mg_protocol::proto;
 use prost::Message as _;
 use prost::bytes::{Bytes, BytesMut};
 
-/// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out, and
-/// such a view gets a frame only every `WIDE_VIEW_EVERY_TICKS` ticks. A whole-map view is the
-/// biggest frame there is, and the client blends the gaps.
+/// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out, and a
+/// spectator with such a view gets a frame only every `WIDE_VIEW_EVERY_TICKS` ticks. A whole-map
+/// view is the biggest frame there is, and the client blends the gaps.
 const WIDE_VIEW_HALF_SIDE: f32 = 3000.0;
 const WIDE_VIEW_EVERY_TICKS: u64 = 3;
 
-/// Whether `area` gets a frame at `tick`.
+/// Whether a spectator watching `area` gets a frame at `tick`.
 pub(super) fn frame_due(area: ViewArea, tick: u64) -> bool {
     area.half_side <= WIDE_VIEW_HALF_SIDE || tick.is_multiple_of(WIDE_VIEW_EVERY_TICKS)
 }

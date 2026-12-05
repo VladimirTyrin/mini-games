@@ -182,9 +182,14 @@ function onPointerMove(event: PointerEvent): void {
 
 function onPointerUp(event: PointerEvent): void {
   touches.delete(event.pointerId);
-  // The finger is gone: the pieces swim on to the last target instead of chasing the screen
-  // point it left as the camera moves. A mouse keeps steering by hovering.
-  if (event.pointerType !== "mouse") pointer = null;
+  // The finger is gone: its last point goes out (a quick tap or swipe may not have been sent
+  // yet), then the pieces swim on to it instead of chasing the screen point as the camera moves.
+  // A mouse keeps steering by hovering.
+  if (event.pointerType !== "mouse" && world.phase === "player" && pointer) {
+    pointer = localPoint(event);
+    sendSteering(performance.now(), true);
+    pointer = null;
+  }
 }
 
 function onWheel(event: WheelEvent): void {

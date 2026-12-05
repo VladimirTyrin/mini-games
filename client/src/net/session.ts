@@ -1,6 +1,6 @@
 import { create, fromJsonString, type MessageInitShape, toJsonString } from "@bufbuild/protobuf";
 
-import type { ServerInfo } from "@/proto/minigames/v2/auth_pb";
+import { ClientFeature, type ServerInfo } from "@/proto/minigames/v2/auth_pb";
 import type { Identity } from "@/proto/minigames/v2/identity_pb";
 import {
   ClientMessageSchema,
@@ -163,6 +163,7 @@ export class Session {
       protocolVersion: PROTOCOL_VERSION,
       clientVersion: __APP_VERSION__,
       resumeToken: this.resumeToken,
+      features: [ClientFeature.WORLD_SUMMARY],
       credentials:
         credentials.kind === "guest"
           ? { case: "guest" as const, value: { displayName: credentials.displayName } }

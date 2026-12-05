@@ -7,6 +7,8 @@ import { useBackHandler } from "@/platform/back-navigation";
 const emit = defineEmits<{ close: [] }>();
 
 function close(): void {
+  // Space would press the "?" button again were focus left on it, instead of splitting.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   emit("close");
 }
 
