@@ -6,6 +6,10 @@ export const amoebae = {
   tagline: "An endless world: eat smaller cells, flee bigger ones",
   playing: (people: number) =>
     people === 0 ? "Only bots right now" : `${people} ${pluralEn(people, "person plays", "people play")}`,
+  signInToPlay: "Sign in to play — as a guest or with Google",
+  shareLink: "Share a link",
+  shareText: "Play Amoebae with me",
+  linkCopied: "Link copied",
   play: "Play",
   watch: "Watch",
   intro: "Everyone shares one world. Grow by eating food and smaller cells; bigger ones eat you.",

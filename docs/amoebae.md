@@ -113,7 +113,13 @@ demand it.
 ## Client
 
 - Home: a section **Online worlds** with the Amoebae tile and the number playing, shown while the
-  server answers (or while signed in). The world screen is `/world`: sign in, then Play or Watch.
+  server answers (or while signed in).
+- **Direct link**: `https://<site>/#/worlds/amoebae` (`worldLinkUrl`, on the site of the server
+  the app talks to, so the Android app shares the web address). It opens the world's page: what
+  the game is, how to play, and, for someone not signed in, "sign in to play" with the sign-in
+  panel; signed in, Play or Watch. "Share a link" on that page opens the share sheet or copies
+  the link. Only known world ids match the route (`WORLD_IDS`); others go home, and the old
+  `#/world` redirects.
 - `stores/world.ts` holds membership, the roster and a `SnapshotBuffer`; the canvas draws 2.5
   ticks behind the newest snapshot on a clock set by the earliest arrivals, blending cells by id.
   No prediction of one's own cell.

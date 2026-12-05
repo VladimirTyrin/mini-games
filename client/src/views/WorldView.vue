@@ -6,16 +6,25 @@ import AppHeader from "@/components/AppHeader.vue";
 import SignInPanel from "@/components/SignInPanel.vue";
 import { t } from "@/i18n";
 import { useBackHandler } from "@/platform/back-navigation";
+import { shareLink } from "@/platform/share-link";
 import { WorldRole } from "@/proto/minigames/v2/world_pb";
 import { useConnectionStore } from "@/stores/connection";
+import { usePrefsStore } from "@/stores/prefs";
+import { useToastStore } from "@/stores/toasts";
 import { useWorldStore } from "@/stores/world";
 import WorldCanvas from "@/worlds/amoebae/WorldCanvas.vue";
 import WorldHelp from "@/worlds/amoebae/WorldHelp.vue";
 import WorldOnlinePanel from "@/worlds/amoebae/WorldOnlinePanel.vue";
+import { type WorldId, worldLinkUrl } from "@/worlds/worlds";
+
+/** From the address (`#/worlds/<id>`); the router lets only known worlds through. */
+const props = defineProps<{ worldId: WorldId }>();
 
 const router = useRouter();
 const connection = useConnectionStore();
 const world = useWorldStore();
+const prefs = usePrefsStore();
+const toasts = useToastStore();
 const canvas = ref<InstanceType<typeof WorldCanvas> | null>(null);
 const helpOpen = ref(false);
 
@@ -31,7 +40,24 @@ const watchingText = computed(() => {
 const ownMass = computed(() => world.own?.mass ?? 0);
 const eatenByName = computed(() => (world.eatenBy === null ? null : world.nameOf(world.eatenBy)));
 /** Icons beside labels: the same in every language. */
-const ICONS = { help: "?", split: "⇉", eject: "•", zoomIn: "+", zoomOut: "−", leader: "👑" } as const;
+const ICONS = {
+  help: "?",
+  split: "⇉",
+  eject: "•",
+  zoomIn: "+",
+  zoomOut: "−",
+  leader: "👑",
+  share: "🔗",
+} as const;
+
+async function share(): Promise<void> {
+  try {
+    const how = await shareLink(worldLinkUrl(prefs.serverUrl, props.worldId), t.amoebae.shareText);
+    if (how === "copied") toasts.show(t.amoebae.linkCopied, "success");
+  } catch {
+    // The share sheet was closed: nothing to do.
+  }
+}
 
 async function leaveWorld(): Promise<void> {
   await world.leave();
@@ -194,8 +220,7 @@ onBeforeUnmount(() => void world.leave());
   <template v-else>
     <AppHeader :title="t.amoebae.title" back="/" />
     <main class="mx-auto w-full max-w-xl flex-1 space-y-4 p-4">
-      <SignInPanel v-if="!connection.isSignedIn" />
-      <section v-else class="space-y-4 rounded-2xl bg-panel p-5" data-testid="world-intro">
+      <section class="space-y-4 rounded-2xl bg-panel p-5" data-testid="world-intro">
         <div class="flex items-center gap-4">
           <span aria-hidden="true" class="text-5xl">{{ "🦠" }}</span>
           <div class="min-w-0">
@@ -204,10 +229,10 @@ onBeforeUnmount(() => void world.leave());
           </div>
         </div>
         <p class="text-gray-300">{{ t.amoebae.intro }}</p>
-        <p v-if="world.summary" class="text-sm text-emerald-300">
+        <p v-if="world.summary && connection.isSignedIn" class="text-sm text-emerald-300">
           {{ t.amoebae.playing(world.summary.people) }}
         </p>
-        <div class="grid grid-cols-2 gap-3">
+        <div v-if="connection.isSignedIn" class="grid grid-cols-2 gap-3">
           <button
             type="button"
             class="h-12 rounded-xl bg-emerald-600 font-semibold hover:bg-emerald-500 disabled:opacity-60"
@@ -227,15 +252,29 @@ onBeforeUnmount(() => void world.leave());
             {{ t.amoebae.watch }}
           </button>
         </div>
-        <button
-          type="button"
-          class="w-full rounded-xl py-2 text-sm text-gray-300 underline hover:text-white"
-          data-testid="how-to-play"
-          @click="helpOpen = true"
-        >
-          {{ t.amoebae.help.title }}
-        </button>
+        <p v-else class="font-semibold text-amber-200" data-testid="world-sign-in-to-play">
+          {{ t.amoebae.signInToPlay }}
+        </p>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            class="rounded-xl bg-white/5 px-3 py-2 text-sm ring-1 ring-white/10 hover:bg-white/10"
+            data-testid="how-to-play"
+            @click="helpOpen = true"
+          >
+            {{ t.amoebae.help.title }}
+          </button>
+          <button
+            type="button"
+            class="rounded-xl bg-white/5 px-3 py-2 text-sm ring-1 ring-white/10 hover:bg-white/10"
+            data-testid="world-share"
+            @click="share"
+          >
+            {{ ICONS.share }} {{ t.amoebae.shareLink }}
+          </button>
+        </div>
       </section>
+      <SignInPanel v-if="!connection.isSignedIn" />
       <WorldHelp v-if="helpOpen" @close="helpOpen = false" />
     </main>
   </template>

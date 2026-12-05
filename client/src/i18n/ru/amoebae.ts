@@ -6,6 +6,10 @@ export const amoebae: Messages["amoebae"] = {
   tagline: "Бесконечный мир: ешьте тех, кто меньше, бегите от больших",
   playing: (people: number) =>
     people === 0 ? "Пока только боты" : `${pluralRu(people, "играет", "играют", "играют")} ${people}`,
+  signInToPlay: "Войдите, чтобы играть, — гостем или через Google",
+  shareLink: "Поделиться ссылкой",
+  shareText: "Сыграем в «Амёб»",
+  linkCopied: "Ссылка скопирована",
   play: "Играть",
   watch: "Смотреть",
   intro: "Мир один на всех. Растите, поедая еду и клетки поменьше; большие клетки едят вас.",

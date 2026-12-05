@@ -118,8 +118,16 @@ export const SCENARIOS = [
     reached: present('[data-testid="add-bot"]'),
   },
   {
+    // A direct link opened by someone not signed in: what the game is, and sign in to play.
+    id: "world-link",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    steps: [waitFor('[data-testid="guest-name"]'), wait(300)],
+    reached: present('[data-testid="world-intro"]'),
+  },
+  {
     id: "world-intro",
-    route: "/world",
+    route: "/worlds/amoebae",
     needsServer: true,
     steps: [
       ...signInAsGuest,
@@ -130,7 +138,7 @@ export const SCENARIOS = [
   },
   {
     id: "world",
-    route: "/world",
+    route: "/worlds/amoebae",
     needsServer: true,
     inGame: true,
     steps: [
@@ -144,7 +152,7 @@ export const SCENARIOS = [
   },
   {
     id: "world-spectator",
-    route: "/world",
+    route: "/worlds/amoebae",
     needsServer: true,
     inGame: true,
     steps: [
@@ -158,7 +166,7 @@ export const SCENARIOS = [
   },
   {
     id: "help-world",
-    route: "/world",
+    route: "/worlds/amoebae",
     needsServer: true,
     inGame: true,
     steps: [

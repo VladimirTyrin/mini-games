@@ -10,12 +10,15 @@ import { useAppUpdateStore } from "@/stores/app-update";
 import { useConnectionStore } from "@/stores/connection";
 import { useLobbyStore } from "@/stores/lobby";
 import { useMatchStore } from "@/stores/match";
+import { useWorldStore } from "@/stores/world";
 
 const router = useRouter();
 const route = useRoute();
 const connection = useConnectionStore();
 const lobby = useLobbyStore();
 const match = useMatchStore();
+// Listening before the session starts: the world count comes right after the first sign-in.
+useWorldStore();
 const appUpdate = useAppUpdateStore();
 
 // The only place that navigates on state changes: a running match wins, then the lobby.

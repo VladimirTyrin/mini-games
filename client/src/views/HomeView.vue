@@ -82,7 +82,7 @@ const ICONS = {
         <button
           class="flex flex-col items-center gap-2 rounded-xl bg-panel p-3 text-center hover:bg-panel-raised sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
           data-testid="world-amoebae"
-          @click="router.push({ name: 'world' })"
+          @click="router.push({ name: 'world', params: { worldId: 'amoebae' } })"
         >
           <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center text-3xl">{{
             ICONS.amoebae
