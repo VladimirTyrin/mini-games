@@ -2,7 +2,7 @@ use crate::model::{Mass, WorldPoint};
 use crate::tuning::{
     FLYING_SPEED, MAX_PLAYERS, MERGE_DELAY_BASE_TICKS, MERGE_DELAY_TICKS_PER_MASS,
 };
-use crate::world::World;
+use crate::world::{CellFate, World};
 
 /// How long a piece of `mass` keeps apart from its siblings after a split.
 pub(crate) fn merge_delay(mass: Mass) -> u64 {
@@ -29,7 +29,7 @@ impl World {
                     let Ok([a, b]) = self.cells.get_disjoint_mut([a, b]) else {
                         continue;
                     };
-                    if a.removed || b.removed {
+                    if !a.is_alive() || !b.is_alive() {
                         continue;
                     }
                     let offset = b.position - a.position;
@@ -39,7 +39,7 @@ impl World {
                         if distance < radius_a.max(radius_b) {
                             let (big, small) = if a.mass >= b.mass { (a, b) } else { (b, a) };
                             big.mass = (big.mass + small.mass).capped();
-                            small.removed = true;
+                            small.fate = CellFate::Merged;
                         }
                         continue;
                     }

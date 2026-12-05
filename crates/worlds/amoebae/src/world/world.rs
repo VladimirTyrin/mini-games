@@ -6,7 +6,7 @@ use crate::tuning::{
     FOOD_TARGET, MAX_CELLS, MAX_EJECTED, MAX_PEOPLE, MAX_PLAYERS, MAX_VIRUSES, TARGET_POPULATION,
 };
 use crate::world::{
-    Cell, Ejected, Food, Life, PieceList, Player, PlayerInfo, PlayerKind, PlayerKindInfo,
+    Cell, CellFate, Ejected, Food, Life, PieceList, Player, PlayerInfo, PlayerKind, PlayerKindInfo,
     RespawnRefusal, Targets, Virus, WorldEvent, WorldFull,
 };
 
@@ -204,7 +204,7 @@ impl World {
         }
         for cell in &mut self.cells {
             if cell.owner == slot {
-                cell.removed = true;
+                cell.fate = CellFate::OwnerLeft;
             }
         }
         self.events.push(WorldEvent::PlayerLeft { slot });
@@ -237,8 +237,7 @@ impl World {
             boost,
             mass: mass.capped(),
             merge_at,
-            removed: false,
-            eaten_by: None,
+            fate: CellFate::Alive,
         });
         let index = self.cells.len() - 1;
         if let Some(list) = self.pieces.get_mut(owner.index()) {
@@ -249,7 +248,7 @@ impl World {
     pub(crate) fn rebuild_piece_lists(&mut self) {
         self.pieces.fill(PieceList::EMPTY);
         for (index, cell) in self.cells.iter().enumerate() {
-            if !cell.removed
+            if cell.is_alive()
                 && let Some(list) = self.pieces.get_mut(cell.owner.index())
             {
                 list.push(index);
@@ -260,7 +259,7 @@ impl World {
     pub(crate) fn live_piece_count(&self, slot: PlayerSlot) -> usize {
         self.pieces.get(slot.index()).map_or(0, |list| {
             list.iter()
-                .filter(|&index| self.cells.get(index).is_some_and(|cell| !cell.removed))
+                .filter(|&index| self.cells.get(index).is_some_and(Cell::is_alive))
                 .count()
         })
     }
@@ -270,7 +269,7 @@ impl World {
         if let Some(list) = self.pieces.get(slot.index()) {
             for index in list.iter() {
                 if let Some(cell) = self.cells.get(index)
-                    && !cell.removed
+                    && cell.is_alive()
                 {
                     total += cell.mass;
                 }
@@ -308,15 +307,17 @@ impl World {
     /// Ends a tick: drops what was eaten, notices deaths, refills food and viruses, rebuilds the
     /// grids and the players' views.
     pub(crate) fn finish_tick(&mut self) {
+        // A player dies in the tick their last piece is eaten, so this tick's eaters name the
+        // killers.
+        let mut eaters: [Option<PlayerSlot>; MAX_PLAYERS] = [None; MAX_PLAYERS];
         for cell in &self.cells {
-            if cell.removed
-                && let Some(eater) = cell.eaten_by
-                && let Some(Some(victim)) = self.players.get_mut(cell.owner.index())
+            if let CellFate::EatenBy(eater) = cell.fate
+                && let Some(entry) = eaters.get_mut(cell.owner.index())
             {
-                victim.last_eater = Some(eater);
+                *entry = Some(eater);
             }
         }
-        self.cells.retain(|cell| !cell.removed);
+        self.cells.retain(Cell::is_alive);
         self.food.retain(|food| !food.removed);
         self.ejected.retain(|ejected| !ejected.removed);
         self.viruses.retain(|virus| !virus.removed);
@@ -331,10 +332,12 @@ impl World {
             };
             if player.life.is_alive() && !has_pieces {
                 player.life = Life::Dead { since: self.tick };
-                self.events.push(WorldEvent::Died {
-                    victim: slot,
-                    eaten_by: player.last_eater,
-                });
+                if let Some(Some(eaten_by)) = eaters.get(index) {
+                    self.events.push(WorldEvent::Died {
+                        victim: slot,
+                        eaten_by: *eaten_by,
+                    });
+                }
             }
         }
         self.fill_food(crate::tuning::FOOD_SPAWN_PER_TICK);
@@ -351,7 +354,7 @@ impl World {
         self.largest_radius = self
             .cells
             .iter()
-            .filter(|cell| !cell.removed)
+            .filter(|cell| cell.is_alive())
             .map(Cell::radius)
             .fold(0.0, f32::max);
     }

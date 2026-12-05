@@ -17,7 +17,6 @@ impl World {
         player.life = Life::Alive {
             protected_until: now + SPAWN_PROTECTION_TICKS,
         };
-        player.last_eater = None;
         player.target = position;
         self.push_cell(slot, position, WorldPoint::ZERO, mass, Tick(0));
         self.refresh_view(slot);
@@ -36,7 +35,7 @@ impl World {
             let candidate = self.random_point(margin);
             let mut clearance = f32::INFINITY;
             for cell in &self.cells {
-                if !cell.removed && dangerous(cell) {
+                if cell.is_alive() && dangerous(cell) {
                     clearance = clearance.min(candidate.distance(cell.position) - cell.radius());
                 }
             }

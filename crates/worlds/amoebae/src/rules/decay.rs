@@ -6,7 +6,7 @@ impl World {
     pub(crate) fn decay(&mut self) {
         let kept = 1.0 - DECAY_PER_SECOND * SECONDS_PER_TICK;
         for cell in &mut self.cells {
-            if !cell.removed && cell.mass.get() > DECAY_START_MASS {
+            if cell.is_alive() && cell.mass.get() > DECAY_START_MASS {
                 cell.mass = cell.mass * kept;
             }
         }

@@ -24,7 +24,7 @@ impl World {
                 return;
             };
             let radius = cell.radius();
-            if !cell.removed && area.touches(cell.position, radius) {
+            if cell.is_alive() && area.touches(cell.position, radius) {
                 visit(CellView {
                     id: cell.id,
                     owner: cell.owner,
@@ -82,7 +82,7 @@ impl World {
         out.clear();
         let mut totals = [0.0f32; MAX_PLAYERS];
         for cell in &self.cells {
-            if !cell.removed
+            if cell.is_alive()
                 && let Some(total) = totals.get_mut(cell.owner.index())
             {
                 *total += cell.mass.get();
@@ -121,7 +121,7 @@ impl World {
         let mut weighted = WorldPoint::ZERO;
         for index in list.iter() {
             if let Some(cell) = self.cells.get(index)
-                && !cell.removed
+                && cell.is_alive()
             {
                 total += cell.mass.get();
                 weighted += cell.position * cell.mass.get();
@@ -134,7 +134,7 @@ impl World {
         let mut spread = 0.0f32;
         for index in list.iter() {
             if let Some(cell) = self.cells.get(index)
-                && !cell.removed
+                && cell.is_alive()
             {
                 spread = spread.max(cell.position.distance(center) + cell.radius());
             }

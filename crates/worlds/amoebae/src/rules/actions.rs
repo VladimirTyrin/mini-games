@@ -49,7 +49,7 @@ impl World {
             let Some(cell) = self.cells.get_mut(index) else {
                 continue;
             };
-            if cell.removed || cell.mass.get() < MIN_SPLIT_MASS {
+            if !cell.is_alive() || cell.mass.get() < MIN_SPLIT_MASS {
                 continue;
             }
             let half = cell.mass * 0.5;
@@ -76,7 +76,7 @@ impl World {
             let Some(cell) = self.cells.get_mut(index) else {
                 continue;
             };
-            if cell.removed || cell.mass.get() < MIN_EJECT_MASS {
+            if !cell.is_alive() || cell.mass.get() < MIN_EJECT_MASS {
                 continue;
             }
             cell.mass = cell.mass - Mass::new(EJECT_COST);

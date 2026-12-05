@@ -10,7 +10,7 @@ const REST_SPEED_SQUARED: f32 = 1.0;
 impl World {
     pub(crate) fn move_everything(&mut self) {
         for cell in &mut self.cells {
-            if cell.removed {
+            if !cell.is_alive() {
                 continue;
             }
             let Some(Some(player)) = self.players.get(cell.owner.index()) else {

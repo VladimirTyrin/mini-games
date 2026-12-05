@@ -33,7 +33,7 @@ impl World {
                 let Some(cell) = cells.get(cell_index) else {
                     return;
                 };
-                if !cell.removed
+                if cell.is_alive()
                     && cell.mass.outweighs(virus.mass)
                     && covers(
                         cell.radius(),

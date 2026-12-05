@@ -1,4 +1,4 @@
-use crate::model::{Hue, PlayerSlot, Tick, WorldPoint};
+use crate::model::{Hue, Tick, WorldPoint};
 use crate::view::ViewArea;
 use crate::world::{Life, PlayerKind};
 
@@ -11,8 +11,6 @@ pub(crate) struct Player {
     pub(crate) eject_pressed: bool,
     pub(crate) next_eject: Tick,
     pub(crate) life: Life,
-    /// Who ate the player's most recent lost piece: the killer once the last one goes.
-    pub(crate) last_eater: Option<PlayerSlot>,
     /// Kept after death, so the camera stays where the player died.
     pub(crate) view: ViewArea,
 }
@@ -27,7 +25,6 @@ impl Player {
             eject_pressed: false,
             next_eject: now,
             life: Life::Dead { since: now },
-            last_eater: None,
             view: ViewArea::default(),
         }
     }

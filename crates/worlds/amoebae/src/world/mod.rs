@@ -1,4 +1,5 @@
 mod cell;
+mod cell_fate;
 mod ejected;
 mod food;
 mod life;
@@ -9,12 +10,12 @@ mod player_kind;
 mod respawn_refusal;
 mod targets;
 mod virus;
-#[allow(clippy::module_inception)]
 mod world;
 mod world_event;
 mod world_full;
 
 pub(crate) use cell::Cell;
+pub(crate) use cell_fate::CellFate;
 pub(crate) use ejected::Ejected;
 pub(crate) use food::Food;
 pub use life::Life;

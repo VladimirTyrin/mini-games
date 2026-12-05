@@ -35,7 +35,7 @@ pub(super) fn masses(world: &World, slot: PlayerSlot) -> Vec<f32> {
     world
         .cells
         .iter()
-        .filter(|cell| cell.owner == slot && !cell.removed)
+        .filter(|cell| cell.owner == slot && cell.is_alive())
         .map(|cell| cell.mass.get())
         .collect()
 }

@@ -1,4 +1,5 @@
 use crate::model::{CellId, Mass, PlayerSlot, Tick, WorldPoint};
+use crate::world::CellFate;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Cell {
@@ -10,9 +11,7 @@ pub(crate) struct Cell {
     pub(crate) mass: Mass,
     /// Until then the cell pushes its own pieces away instead of merging with them.
     pub(crate) merge_at: Tick,
-    /// Eaten or merged during this tick; dropped when the tick ends.
-    pub(crate) removed: bool,
-    pub(crate) eaten_by: Option<PlayerSlot>,
+    pub(crate) fate: CellFate,
 }
 
 impl Cell {
@@ -20,7 +19,11 @@ impl Cell {
         self.mass.radius()
     }
 
+    pub(crate) fn is_alive(&self) -> bool {
+        self.fate == CellFate::Alive
+    }
+
     pub(crate) fn live_position(&self) -> Option<WorldPoint> {
-        (!self.removed).then_some(self.position)
+        self.is_alive().then_some(self.position)
     }
 }

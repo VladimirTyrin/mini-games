@@ -18,7 +18,7 @@ Known gaps left for later: `docs/tech_debt.md`.
   Same skeleton in every game: `game.rs`, `settings/`, `model/`, `rules/`, `io/`, `view/`,
   `bots/`, `tests/` (see `docs/adding-a-game.md`).
 - `crates/worlds/amoebae` (`mg-amoebae`) — the Amoebae world simulation and its bots; the server
-  runs it on a thread of its own (`docs/amoebae.md`).
+  runs it in a task of its own (`docs/amoebae.md`).
 - `proto/` — wire contract (protobuf; JSON mapping on the WebSocket, binary in replay files).
 - `client/` — Vue 3 + Pinia + Tailwind; `client/android` — Capacitor app.
 - `deploy.sh`, `deploy/` — production deploy (`./deploy.sh`, see `docs/deploy.md`). Deploy right

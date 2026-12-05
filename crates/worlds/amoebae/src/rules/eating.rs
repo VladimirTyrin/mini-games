@@ -2,7 +2,7 @@ use crate::model::Mass;
 use crate::tuning::{
     COVER_SHARE, EJECTED_EDIBLE_AFTER_TICKS, EJECTED_MASS, FOOD_MASS, FOOD_RADIUS,
 };
-use crate::world::World;
+use crate::world::{CellFate, World};
 
 /// Whether a circle of `eater_radius` at distance `distance` swallows one of `victim_radius`:
 /// it covers the victim's centre and `COVER_SHARE` of its radius beyond.
@@ -20,7 +20,7 @@ impl World {
             ..
         } = self;
         for cell in cells.iter_mut() {
-            if cell.removed {
+            if !cell.is_alive() {
                 continue;
             }
             let radius = cell.radius();
@@ -56,7 +56,7 @@ impl World {
             ..
         } = self;
         for cell in cells.iter_mut() {
-            if cell.removed || !cell.mass.outweighs(blob_mass) {
+            if !cell.is_alive() || !cell.mass.outweighs(blob_mass) {
                 continue;
             }
             let radius = cell.radius();
@@ -89,7 +89,7 @@ impl World {
             let Some(eater) = cells.get(eater_index).copied() else {
                 continue;
             };
-            if eater.removed || protected.get(eater.owner.index()).copied().unwrap_or(true) {
+            if !eater.is_alive() || protected.get(eater.owner.index()).copied().unwrap_or(true) {
                 continue;
             }
             let radius = eater.radius();
@@ -101,7 +101,7 @@ impl World {
                 let Some(victim) = cells.get_mut(victim_index) else {
                     return;
                 };
-                if victim.removed
+                if !victim.is_alive()
                     || victim.owner == eater.owner
                     || !mass.outweighs(victim.mass)
                     || protected.get(victim.owner.index()).copied().unwrap_or(true)
@@ -113,8 +113,7 @@ impl World {
                 {
                     return;
                 }
-                victim.removed = true;
-                victim.eaten_by = Some(eater.owner);
+                victim.fate = CellFate::EatenBy(eater.owner);
                 mass = (mass + victim.mass).capped();
             });
             if let Some(cell) = cells.get_mut(eater_index) {

@@ -1,7 +1,7 @@
 use crate::tuning::MAX_PIECES;
 
 /// Indices into `World::cells` of one player's pieces. Rebuilt whenever the cells are compacted;
-/// within a tick an entry may point at a cell removed since, which callers skip.
+/// within a tick an entry may point at a cell no longer alive, which callers skip.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PieceList {
     count: u8,

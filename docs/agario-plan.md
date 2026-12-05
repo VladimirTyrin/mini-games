@@ -62,7 +62,11 @@ crate is not required to build for `wasm32`.
 - **Spectators**: one can join the world as a spectator. A spectator has no cell and does not
   count towards the 100 people (spectators have a cap of their own); the camera follows a player
   (the leader by default, or whoever is picked in the Online panel) and the snapshot covers that
-  player's view. "Play" from there turns the spectator into a player.
+  player's view. "Play" from there turns the spectator into a player. A spectator may also
+  take a **free camera**: pan anywhere and zoom in or out at will, up to the whole map. The
+  snapshot then covers the camera's square; when it is wide enough that food would be a pixel or
+  two, food is left out of the snapshot (the client draws none), which keeps a whole-map view
+  cheap.
 
 ## Architecture
 
@@ -81,8 +85,11 @@ crate is not required to build for `wasm32`.
 
 ### Server
 
-- A `World` actor (one task), beside the match actor; ticks at 25 Hz on the server's clock
-  (`clock.rs`, so tests control time).
+- A `World` actor, beside the match actor: one tokio task ticking at 25 Hz on tokio's clock, so
+  server tests control time as they do for matches. A tick is synchronous work (no `await` in
+  the middle). Not a thread of its own: the measured cost (0.2 ms a tick at the worst, plus
+  snapshot encoding) is a few per cent of one worker, and a `std::thread` would not follow the
+  tests' paused clock. If ticks ever jitter in production, it moves to a runtime of its own.
 - No lobby and no seats: `JoinWorld` / `LeaveWorld` go through the hub.
 - Disconnect: the cell stays a few seconds, then leaves. A resume within that window (existing
   resume tokens) takes the same cell back. No pauses, no drop votes.

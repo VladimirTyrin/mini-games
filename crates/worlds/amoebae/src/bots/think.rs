@@ -175,7 +175,7 @@ impl World {
         let list = self.pieces.get(slot.index())?;
         list.iter()
             .filter_map(|index| self.cells.get(index))
-            .filter(|cell| !cell.removed)
+            .filter(|cell| cell.is_alive())
             .max_by(|a, b| a.mass.get().total_cmp(&b.mass.get()))
             .map(|cell| Piece {
                 position: cell.position,
