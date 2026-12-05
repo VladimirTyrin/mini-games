@@ -76,10 +76,25 @@ const ICONS = {
         </button>
       </div>
     </section>
-    <section v-if="serverReachable" data-testid="online-worlds">
-      <h2 class="mb-3 text-sm uppercase tracking-wide text-gray-400">{{ t.home.onlineWorlds }}</h2>
+    <!-- Everything that needs the server in one section: lobbies and the online worlds side by
+         side, compact tiles on phones like the games above (the home screen fits a phone). -->
+    <section data-testid="online-worlds">
+      <h2 class="mb-3 text-sm uppercase tracking-wide text-gray-400">{{ t.home.online }}</h2>
       <div class="grid grid-cols-2 gap-3">
         <button
+          class="flex flex-col items-center gap-2 rounded-xl bg-emerald-700 p-3 text-center hover:bg-emerald-600 sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
+          @click="router.push('/online')"
+        >
+          <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center text-3xl">{{
+            ICONS.playOnline
+          }}</span>
+          <span class="min-w-0">
+            <span class="block font-semibold leading-tight">{{ t.home.playOnline }}</span>
+            <span class="hidden text-sm text-emerald-100 sm:block">{{ t.home.playOnlineHint }}</span>
+          </span>
+        </button>
+        <button
+          v-if="serverReachable"
           class="flex flex-col items-center gap-2 rounded-xl bg-panel p-3 text-center hover:bg-panel-raised sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
           data-testid="world-amoebae"
           @click="router.push({ name: 'world', params: { worldId: 'amoebae' } })"
@@ -97,28 +112,22 @@ const ICONS = {
         </button>
       </div>
     </section>
-    <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <section class="grid grid-cols-2 gap-3">
       <button
-        class="rounded-xl bg-emerald-700 p-4 text-left font-semibold hover:bg-emerald-600"
-        @click="router.push('/online')"
-      >
-        {{ ICONS.playOnline }} {{ t.home.playOnline }}
-        <span class="block text-sm font-normal text-emerald-100">{{ t.home.playOnlineHint }}</span>
-      </button>
-      <button
-        class="rounded-xl bg-panel p-4 text-left font-semibold hover:bg-panel-raised"
+        class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"
+        :class="{ 'col-span-2 sm:col-span-1': !isNativeApp }"
         @click="fileInput?.click()"
       >
         {{ ICONS.openReplay }} {{ t.home.openReplay }}
-        <span class="block text-sm font-normal text-gray-400">{{ t.home.replayFileHint }}</span>
+        <span class="hidden text-sm font-normal text-gray-400 sm:block">{{ t.home.replayFileHint }}</span>
       </button>
       <button
         v-if="isNativeApp"
-        class="rounded-xl bg-panel p-4 text-left font-semibold hover:bg-panel-raised"
+        class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"
         @click="router.push('/replays')"
       >
         {{ ICONS.savedReplays }} {{ t.replays.title }}
-        <span class="block text-sm font-normal text-gray-400">{{ t.home.savedReplaysHint }}</span>
+        <span class="hidden text-sm font-normal text-gray-400 sm:block">{{ t.home.savedReplaysHint }}</span>
       </button>
       <input ref="fileInput" type="file" :accept="replayFileTypes" class="hidden" @change="openReplay" />
     </section>

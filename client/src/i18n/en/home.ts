@@ -5,6 +5,5 @@ export const home = {
   openReplay: "Open a replay",
   replayFileHint: ".mgreplay file",
   savedReplaysHint: "Watch, share or delete",
-  onlineWorlds: "Online worlds",
-  onlineWorldsHint: "Need a connection",
+  online: "Online",
 };
