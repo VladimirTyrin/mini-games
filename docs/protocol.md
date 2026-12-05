@@ -257,10 +257,11 @@ game's own part travels inside them (`oneof game`); the only world so far is Amo
   `JoinWorld` sent before it.
 - Pushes: a binary `WorldFrame` every tick, `WorldRoster` once a second and on joins and
   leaves, `WorldPlayerOut` to a player who went out of play (in Amoebae: eaten, and by whom), and
-  `WorldSummary` (how many play in each world) to connections that asked for it in `Hello`
-  (`features: [CLIENT_FEATURE_WORLD_SUMMARY]`). Opt-in, because a network bot built before worlds
-  existed refuses any message it does not know; the world's other messages only reach its
-  members.
+  `WorldSummary` (how many play in each world) to connections that sent `WatchWorldSummary` (the
+  app does after each sign-in). Opt-in, and a message of its own rather than a field of `Hello`:
+  a network bot built before worlds existed refuses any message it does not know and never asks,
+  and a server built before worlds refuses only that message, not the sign-in. The world's other
+  messages only reach its members.
 
 ## Server updates
 

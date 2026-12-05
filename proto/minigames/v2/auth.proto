@@ -32,15 +32,6 @@ message Hello {
   // From a previous Welcome on this device: reclaims the seat in a lobby or match after a
   // dropped connection (grace period / pause budget).
   string resume_token = 20;
-  // Pushes this client wants on top of the ones every client gets. Opt-in, so a client built
-  // before a push existed (a network bot whose decoder refuses unknown fields) never sees it.
-  repeated ClientFeature features = 21;
-}
-
-enum ClientFeature {
-  CLIENT_FEATURE_UNSPECIFIED = 0;
-  // `WorldSummary` after sign-in and whenever it changes.
-  CLIENT_FEATURE_WORLD_SUMMARY = 1;
 }
 
 message GuestCredentials {

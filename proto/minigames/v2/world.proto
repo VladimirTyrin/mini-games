@@ -41,6 +41,12 @@ message WorldInput {
   }
 }
 
+// Asks for `WorldSummary` pushes on this connection, after each sign-in; fire and forget. A
+// separate message rather than a field of Hello: clients and servers built before worlds refuse
+// unknown fields, and this way an older server only refuses this message, and a network bot that
+// never sends it never sees a message it does not know.
+message WatchWorldSummary {}
+
 // A player who is out asks to play again.
 message Respawn {}
 
@@ -101,8 +107,8 @@ message WorldPlayerOut {
   }
 }
 
-// How many play in each world, for the home screen. Pushed when it changes (at most once a
-// second) and after sign-in, to connections that asked for it (`CLIENT_FEATURE_WORLD_SUMMARY`).
+// How many play in each world, for the home screen. Pushed to connections that sent
+// `WatchWorldSummary`: at once, then whenever it changes (at most once a second).
 message WorldSummary {
   repeated WorldPopulation worlds = 1;
 }

@@ -86,6 +86,7 @@ onBeforeUnmount(() => void world.leave());
 
     <div
       class="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-3"
+      :inert="helpOpen"
       style="
         padding-top: max(0.75rem, env(safe-area-inset-top));
         padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -130,7 +131,7 @@ onBeforeUnmount(() => void world.leave());
 
       <div
         v-if="world.phase === 'player' && !world.isDead"
-        class="pointer-events-auto flex justify-end gap-3"
+        class="flex justify-end gap-3 *:pointer-events-auto"
       >
         <button
           type="button"

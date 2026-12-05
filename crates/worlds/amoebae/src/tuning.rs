@@ -60,7 +60,7 @@ pub(crate) const EJECT_COST: f32 = 16.0;
 pub const EJECTED_MASS: f32 = 12.0;
 pub(crate) const EJECT_SPEED: f32 = 1400.0;
 pub(crate) const EJECTED_KEPT_PER_TICK: f32 = 0.86;
-pub(crate) const EJECT_INTERVAL_TICKS: u64 = 3;
+pub const EJECT_INTERVAL_TICKS: u64 = 3;
 /// A blob just thrown cannot be eaten at once, or its own cell would swallow it back.
 pub(crate) const EJECTED_EDIBLE_AFTER_TICKS: u64 = 5;
 pub(crate) const MAX_EJECTED: usize = 1000;

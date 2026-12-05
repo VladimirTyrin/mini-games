@@ -109,8 +109,8 @@ production it can move to a runtime of its own.
   spectator count) goes out once a second and whenever someone joins or leaves. A player whose
   last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
 - The world reports its `WorldPopulation` (how many people play) to the hub at most once a second; the
-  hub pushes the `WorldSummary` to connections that asked for it in `Hello` (the app does; old
-  network bots would choke on it) and after their sign-in, for the home screen.
+  hub pushes the `WorldSummary` to connections that sent `WatchWorldSummary` (the app does after
+  each sign-in; old network bots would choke on it and never ask), for the home screen.
 
 ## Protocol
 

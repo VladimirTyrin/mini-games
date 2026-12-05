@@ -8,6 +8,11 @@ import type { AmoebaeSnapshot } from "@/proto/minigames/v2/amoebae_pb";
 export const RENDER_DELAY_TICKS = 2.5;
 /** Kept for interpolation; older ones are dropped. */
 const KEPT_FRAMES = 8;
+/**
+ * Frames further apart than this are a break (the connection was lost, the view changed): the
+ * picture starts over from the new frame instead of catching up through the gap.
+ */
+const BREAK_TICKS = 8n;
 /** Arrival times averaged over this many snapshots to map ticks to the local clock. */
 const CLOCK_WINDOW = 50;
 
@@ -63,6 +68,8 @@ export class SnapshotBuffer {
       // A restarted server counts from zero again: start over.
       if (frame.tick + 25n < newest.tick) this.clear();
       else return;
+    } else if (newest && frame.tick - newest.tick > BREAK_TICKS) {
+      this.clear();
     }
     this.frames.push(frame);
     if (this.frames.length > KEPT_FRAMES) this.frames.shift();

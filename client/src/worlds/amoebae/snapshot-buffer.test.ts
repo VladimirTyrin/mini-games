@@ -70,6 +70,15 @@ describe("SnapshotBuffer", () => {
     expect(buffer.frameAt(12 * TICK_MS)?.cells[0]?.x).toBeCloseTo(75);
   });
 
+  it("starts over after a break instead of catching up through it", () => {
+    const buffer = new SnapshotBuffer(TICK_MS);
+    for (const tick of [1, 2, 3]) buffer.push(ticked(tick, [{ id: 1, x: tick }]), tick * TICK_MS);
+    // Five seconds away, then frames again.
+    buffer.push(ticked(128, [{ id: 1, x: 500 }]), 128 * TICK_MS);
+    expect(buffer.renderTick(128 * TICK_MS)).toBeCloseTo(128 - RENDER_DELAY_TICKS);
+    expect(buffer.frameAt(128 * TICK_MS)?.cells[0]?.x).toBe(500);
+  });
+
   it("ignores an old snapshot and starts over after a server restart", () => {
     const buffer = new SnapshotBuffer(TICK_MS);
     buffer.push(ticked(100, []), 0);

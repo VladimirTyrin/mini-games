@@ -16,6 +16,13 @@ fn join(role: proto::WorldRole) -> Request {
     })
 }
 
+/// As the app does after signing in.
+async fn watch_summary(client: &mut support::Client) {
+    client
+        .send(Request::WatchWorldSummary(proto::WatchWorldSummary {}))
+        .await;
+}
+
 fn joined(reply: Reply) -> proto::WorldJoined {
     match reply {
         Reply::WorldJoined(joined) => joined,
@@ -154,6 +161,7 @@ async fn others_see_who_plays_and_a_leaver_is_gone_from_the_roster() {
     let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
     let mut ada = server.guest("Ada").await.client;
     let mut bob = server.guest("Bob").await.client;
+    watch_summary(&mut bob).await;
     joined(ada.request(join(proto::WorldRole::Player)).await);
 
     let summary = bob
@@ -296,6 +304,7 @@ async fn a_client_that_did_not_ask_gets_no_world_summary() {
     // Network bots built before worlds existed refuse messages they do not know.
     let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
     let mut watcher = server.guest("Watcher").await.client;
+    watch_summary(&mut watcher).await;
     let mut ada = server.guest("Ada").await.client;
     joined(ada.request(join(proto::WorldRole::Player)).await);
     let people = |count: u32| {
@@ -318,7 +327,6 @@ async fn a_client_that_did_not_ask_gets_no_world_summary() {
             display_name: "Bot".into(),
         })),
         resume_token: String::new(),
-        features: Vec::new(),
     };
     let Reply::Welcome(_) = bot_like.request(Request::Hello(hello)).await else {
         panic!("signed in");

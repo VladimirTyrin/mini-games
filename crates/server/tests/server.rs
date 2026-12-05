@@ -63,7 +63,6 @@ async fn unsupported_protocol_is_refused_and_closed() {
             display_name: "Old".into(),
         })),
         resume_token: String::new(),
-        features: Vec::new(),
     };
     expect_error(
         client.request(Request::Hello(hello)).await,

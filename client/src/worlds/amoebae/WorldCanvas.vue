@@ -13,8 +13,8 @@ const STEER_EVERY_MS = 50;
 const STEER_MIN_MOVE = 3;
 /** Free-camera moves go to the server at most this often. */
 const CAMERA_EVERY_MS = 100;
-/** The server's eject interval (`EJECT_INTERVAL_TICKS`). */
-const EJECT_EVERY_TICKS = 3;
+/** Until the server says its eject interval (`AmoebaeRules.eject_interval_ticks`). */
+const DEFAULT_EJECT_EVERY_TICKS = 3;
 /** How fast the zoom follows the view (per second, exponential). */
 const ZOOM_EASE = 6;
 const MIN_FREE_HALF_SIDE = 200;
@@ -185,11 +185,13 @@ function onPointerUp(event: PointerEvent): void {
   // The finger is gone: its last point goes out (a quick tap or swipe may not have been sent
   // yet), then the pieces swim on to it instead of chasing the screen point as the camera moves.
   // A mouse keeps steering by hovering.
-  if (event.pointerType !== "mouse" && world.phase === "player" && pointer) {
-    pointer = localPoint(event);
+  if (event.pointerType === "mouse") return;
+  // A cancelled touch (the system took it) carries no point; the last move's point stands.
+  if (world.phase === "player" && pointer) {
+    if (event.type === "pointerup") pointer = localPoint(event);
     sendSteering(performance.now(), true);
-    pointer = null;
   }
+  pointer = null;
 }
 
 function onWheel(event: WheelEvent): void {
@@ -206,18 +208,19 @@ function split(): void {
 function eject(): void {
   // The server ejects at most this often; a held key or button need not ask faster.
   const now = performance.now();
-  if (now - ejectSentAt < world.tickMs * EJECT_EVERY_TICKS) return;
+  const everyTicks = world.rules?.ejectIntervalTicks || DEFAULT_EJECT_EVERY_TICKS;
+  if (now - ejectSentAt < world.tickMs * everyTicks) return;
   ejectSentAt = now;
   ejectPressed = true;
   sendSteering(now, true);
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (world.phase !== "player") return;
-  // Space on a focused button presses the button; nothing plays under an open dialog.
+  if (world.phase !== "player" || document.querySelector("[role=dialog]")) return;
   const focused = event.target instanceof Element ? event.target : null;
-  if (focused?.closest("button, a, input, textarea, select") || document.querySelector("[role=dialog]"))
-    return;
+  if (focused?.closest("input, textarea, select")) return;
+  // Space on a focused button presses the button; W still ejects.
+  if (event.code === "Space" && focused?.closest("button, a")) return;
   // By key position, so W works in any keyboard layout.
   if (event.code === "Space") {
     event.preventDefault();

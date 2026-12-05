@@ -23,6 +23,8 @@ message AmoebaeRules {
   uint32 map_side = 1;
   uint32 food_radius = 2;
   uint32 ejected_radius = 3;
+  // A piece ejects at most once in this many ticks; the client need not ask more often.
+  uint32 eject_interval_ticks = 4;
 }
 
 // Out of play: the player's last piece was eaten (only another player kills).

@@ -77,6 +77,8 @@ export const useWorldStore = defineStore("world", () => {
 
   function accept(next: WorldJoined): void {
     joined.value = next;
+    // Frames from before (a lost connection) are not to be blended with the new ones.
+    buffer.clear();
     phase.value = next.role === WorldRole.PLAYER ? "player" : "spectator";
     if (next.role === WorldRole.SPECTATOR) camera.value = { kind: "leader" };
   }
@@ -97,6 +99,8 @@ export const useWorldStore = defineStore("world", () => {
     (session) => {
       for (const off of detach) off();
       detach = [];
+      // Another server (or none): its count is not this one's.
+      population.value = null;
       if (!session) {
         reset();
         return;
@@ -132,6 +136,8 @@ export const useWorldStore = defineStore("world", () => {
           if (snapshot.own && snapshot.own.life !== AmoebaeLife.DEAD) eatenBy.value = null;
         }),
         session.events.on("signedIn", () => {
+          // Asked anew on every connection, for the home screen.
+          session.send({ case: "watchWorldSummary", value: {} });
           // Back after a lost connection: the server kept the cell for a while; asking again
           // gets it back, or a new one if it is gone.
           const role =

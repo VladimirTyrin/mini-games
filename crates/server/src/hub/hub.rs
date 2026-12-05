@@ -154,7 +154,6 @@ impl Hub {
             who,
             session_token,
             resume,
-            wants_world_summary,
             server_info,
             request_id,
             reply,
@@ -162,7 +161,7 @@ impl Hub {
         let connection_info = SessionConnection {
             id: connection,
             outbound: outbound.clone(),
-            wants_world_summary,
+            wants_world_summary: false,
         };
 
         let resumable = resume
@@ -269,11 +268,6 @@ impl Hub {
                 self.disconnected(&session_id, connection);
             }
             return;
-        }
-        if wants_world_summary {
-            outbound.send(&codec::push(Message::WorldSummary(
-                self.world_summary.clone(),
-            )));
         }
         if let Some(lobby_id) = lobby {
             self.rejoin_lobby(&session_id, &lobby_id, outbound);
@@ -479,6 +473,7 @@ impl Hub {
                 self.replay_control(session, request_id, control)
             }
             ClientPayload::JoinWorld(join) => self.join_world(session, request_id, join),
+            ClientPayload::WatchWorldSummary(_) => self.watch_world_summary(session),
             ClientPayload::LeaveWorld(_) => {
                 let reply =
                     self.sessions
@@ -549,6 +544,20 @@ impl Hub {
             request_id,
             role,
         });
+    }
+
+    fn watch_world_summary(&mut self, session_id: &SessionId) {
+        let Some(connection) = self
+            .sessions
+            .get_mut(session_id)
+            .and_then(|session| session.connection.as_mut())
+        else {
+            return;
+        };
+        connection.wants_world_summary = true;
+        connection.outbound.send(&codec::push(Message::WorldSummary(
+            self.world_summary.clone(),
+        )));
     }
 
     fn world_population_changed(&mut self, population: proto::WorldPopulation) {

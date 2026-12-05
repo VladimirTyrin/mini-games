@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import { t } from "@/i18n";
 import { useBackHandler } from "@/platform/back-navigation";
@@ -20,7 +20,12 @@ function onKey(event: KeyboardEvent): void {
   event.stopImmediatePropagation();
   close();
 }
-onMounted(() => window.addEventListener("keydown", onKey, { capture: true }));
+const gotIt = ref<HTMLButtonElement | null>(null);
+onMounted(() => {
+  window.addEventListener("keydown", onKey, { capture: true });
+  // Keyboard focus moves into the dialog; the screen behind is inert while it is open.
+  gotIt.value?.focus();
+});
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey, { capture: true }));
 </script>
 
@@ -58,6 +63,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey, { capture: tr
         style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))"
       >
         <button
+          ref="gotIt"
           type="button"
           class="h-11 w-full rounded-xl bg-emerald-600 font-semibold hover:bg-emerald-500"
           @click="close"

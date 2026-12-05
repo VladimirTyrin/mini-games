@@ -67,6 +67,7 @@ message ClientMessage {
     WorldInput world_input = 82;
     Respawn respawn = 83;
     SetWorldCamera set_world_camera = 84;
+    WatchWorldSummary watch_world_summary = 85;
   }
 }
 

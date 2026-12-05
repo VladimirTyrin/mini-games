@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use mg_amoebae::tuning::{
-    EJECTED_MASS, FOOD_RADIUS, MAP_SIDE, MAX_PEOPLE, MAX_PLAYERS, TICKS_PER_SECOND,
+    EJECT_INTERVAL_TICKS, EJECTED_MASS, FOOD_RADIUS, MAP_SIDE, MAX_PEOPLE, MAX_PLAYERS,
+    TICKS_PER_SECOND,
 };
 use mg_amoebae::{
     Mass, PlayerSlot, RespawnRefusal, Standing, ViewArea, World, WorldEvent, WorldPoint,
@@ -474,6 +475,7 @@ fn world_joined(role: MemberRole) -> proto::WorldJoined {
             map_side: MAP_SIDE as u32,
             food_radius: FOOD_RADIUS.round() as u32,
             ejected_radius: Mass::new(EJECTED_MASS).radius().round() as u32,
+            eject_interval_ticks: EJECT_INTERVAL_TICKS as u32,
         })),
     }
 }

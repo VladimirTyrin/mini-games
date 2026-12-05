@@ -289,8 +289,6 @@ async fn sign_in(
             },
         )),
         resume_token: resume_token.to_owned(),
-        // Bots play matches: no home-screen pushes such as WorldSummary.
-        features: Vec::new(),
     };
     connection
         .send(&proto::ClientMessage {
