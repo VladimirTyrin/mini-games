@@ -7,5 +7,5 @@ export const home: Messages["home"] = {
   openReplay: "Открыть повтор",
   replayFileHint: "Файл .mgreplay",
   savedReplaysHint: "Посмотреть, отправить или удалить",
-  online: "Онлайн",
+  onlineWorlds: "Онлайн-миры",
 };

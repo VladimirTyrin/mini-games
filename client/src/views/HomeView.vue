@@ -76,25 +76,11 @@ const ICONS = {
         </button>
       </div>
     </section>
-    <!-- Everything that needs the server in one section: lobbies and the online worlds side by
-         side, compact tiles on phones like the games above (the home screen fits a phone). -->
-    <section data-testid="online-worlds">
-      <h2 class="mb-3 text-sm uppercase tracking-wide text-gray-400">{{ t.home.online }}</h2>
+    <!-- Online worlds are games, like the tiles above, shown while the server answers. -->
+    <section v-if="serverReachable" data-testid="online-worlds">
+      <h2 class="mb-3 text-sm uppercase tracking-wide text-gray-400">{{ t.home.onlineWorlds }}</h2>
       <div class="grid grid-cols-2 gap-3">
         <button
-          class="flex flex-col items-center gap-2 rounded-xl bg-emerald-700 p-3 text-center hover:bg-emerald-600 sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
-          @click="router.push('/online')"
-        >
-          <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center text-3xl">{{
-            ICONS.playOnline
-          }}</span>
-          <span class="min-w-0">
-            <span class="block font-semibold leading-tight">{{ t.home.playOnline }}</span>
-            <span class="hidden text-sm text-emerald-100 sm:block">{{ t.home.playOnlineHint }}</span>
-          </span>
-        </button>
-        <button
-          v-if="serverReachable"
           class="flex flex-col items-center gap-2 rounded-xl bg-panel p-3 text-center hover:bg-panel-raised sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
           data-testid="world-amoebae"
           @click="router.push({ name: 'world', params: { worldId: 'amoebae' } })"
@@ -112,10 +98,17 @@ const ICONS = {
         </button>
       </div>
     </section>
+    <!-- Two to a row even on phones, their hints from sm up: the home screen fits a phone. -->
     <section class="grid grid-cols-2 gap-3">
       <button
+        class="rounded-xl bg-emerald-700 p-3 text-left font-semibold hover:bg-emerald-600 sm:p-4"
+        @click="router.push('/online')"
+      >
+        {{ ICONS.playOnline }} {{ t.home.playOnline }}
+        <span class="hidden text-sm font-normal text-emerald-100 sm:block">{{ t.home.playOnlineHint }}</span>
+      </button>
+      <button
         class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"
-        :class="{ 'col-span-2 sm:col-span-1': !isNativeApp }"
         @click="fileInput?.click()"
       >
         {{ ICONS.openReplay }} {{ t.home.openReplay }}
