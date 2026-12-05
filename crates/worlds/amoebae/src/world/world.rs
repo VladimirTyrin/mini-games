@@ -218,6 +218,11 @@ impl World {
                 cell.fate = CellFate::OwnerLeft;
             }
         }
+        // Players leave between ticks or at the start of one, when nothing holds cell indices:
+        // their cells go at once, so joins and leaves between two ticks never pile up in storage.
+        self.cells.retain(Cell::is_alive);
+        self.rebuild_piece_lists();
+        self.refresh_cell_grid();
         self.events.push(WorldEvent::PlayerLeft { slot });
     }
 

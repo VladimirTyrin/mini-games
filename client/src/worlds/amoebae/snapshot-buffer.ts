@@ -1,6 +1,10 @@
 import type { AmoebaeSnapshot } from "@/proto/minigames/v2/amoebae_pb";
 
-/** How far behind the newest tick the picture is drawn, in ticks: room for late snapshots. */
+/**
+ * How far behind the newest tick the picture is drawn, in ticks: room for late snapshots. Frames
+ * that come further apart (a whole-map view gets one every few ticks) push it back to one gap and
+ * a half, so there is always a next frame to blend towards.
+ */
 export const RENDER_DELAY_TICKS = 2.5;
 /** Kept for interpolation; older ones are dropped. */
 const KEPT_FRAMES = 8;
@@ -68,7 +72,14 @@ export class SnapshotBuffer {
   /** The tick (fractional) to draw at local time `now`. */
   renderTick(now: number): number {
     const offset = Math.min(...this.offsets);
-    return (now - offset) / this.tickMs - RENDER_DELAY_TICKS;
+    return (now - offset) / this.tickMs - this.delayTicks();
+  }
+
+  private delayTicks(): number {
+    const newest = this.frames[this.frames.length - 1];
+    const before = this.frames[this.frames.length - 2];
+    const gap = newest && before ? Number(newest.tick - before.tick) : 1;
+    return Math.max(RENDER_DELAY_TICKS, gap * 1.5);
   }
 
   frameAt(now: number): DrawnFrame | null {

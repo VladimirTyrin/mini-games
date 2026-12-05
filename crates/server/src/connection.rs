@@ -22,7 +22,7 @@ use crate::outbound::{Outbound, OutboundReceiver};
 use crate::push::{PushTarget, TestPushDelay, test_notification};
 use crate::replay_parts::{ReplayParts, ReplayPartsError, ReplayProgress};
 use crate::token_bucket::TokenBucket;
-use crate::world::WorldCommand;
+use crate::world::{ReplyTo, WorldCommand};
 
 use proto::ErrorCode;
 
@@ -299,14 +299,20 @@ impl Connection {
                         return self.context.world.send(WorldCommand::Respawn {
                             session,
                             connection: self.id,
-                            request_id,
+                            reply: ReplyTo {
+                                request_id,
+                                outbound: self.outbound.clone(),
+                            },
                         });
                     }
                     ClientPayload::SetWorldCamera(camera) => {
                         return self.context.world.send(WorldCommand::SetCamera {
                             session,
                             connection: self.id,
-                            request_id,
+                            reply: ReplyTo {
+                                request_id,
+                                outbound: self.outbound.clone(),
+                            },
                             camera,
                         });
                     }

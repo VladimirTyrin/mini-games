@@ -3,8 +3,16 @@ use mg_protocol::proto;
 use prost::Message as _;
 use prost::bytes::{Bytes, BytesMut};
 
-/// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out.
-const FOOD_HIDDEN_ABOVE_HALF_SIDE: f32 = 3000.0;
+/// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out, and
+/// such a view gets a frame only every `WIDE_VIEW_EVERY_TICKS` ticks. A whole-map view is the
+/// biggest frame there is, and the client blends the gaps.
+const WIDE_VIEW_HALF_SIDE: f32 = 3000.0;
+const WIDE_VIEW_EVERY_TICKS: u64 = 3;
+
+/// Whether `area` gets a frame at `tick`.
+pub(super) fn frame_due(area: ViewArea, tick: u64) -> bool {
+    area.half_side <= WIDE_VIEW_HALF_SIDE || tick.is_multiple_of(WIDE_VIEW_EVERY_TICKS)
+}
 
 /// A member's frame buffer to begin with: most snapshots fit, and one that does not grows it.
 pub(super) const FRAME_BUFFER_BYTES: usize = 16 * 1024;
@@ -66,7 +74,7 @@ pub(super) fn fill(
 
     snapshot.food_x.clear();
     snapshot.food_y.clear();
-    if area.half_side <= FOOD_HIDDEN_ABOVE_HALF_SIDE {
+    if area.half_side <= WIDE_VIEW_HALF_SIDE {
         world.for_each_food_in(reach, |food| {
             snapshot.food_x.push(units(food.position.x));
             snapshot.food_y.push(units(food.position.y));

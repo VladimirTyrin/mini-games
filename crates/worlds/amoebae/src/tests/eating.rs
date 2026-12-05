@@ -144,3 +144,43 @@ fn ejected_mass_feeds_another_cell() {
     );
     assert!(world.tick() > Tick(0));
 }
+
+#[test]
+fn ejecting_with_full_storage_replaces_the_oldest_blob() {
+    let mut world = bare_world();
+    let thrower = place(&mut world, WorldPoint::new(2000.0, 2000.0), 500.0);
+    for age in 0..crate::tuning::MAX_EJECTED {
+        world.ejected.push(crate::world::Ejected {
+            position: WorldPoint::new(5000.0, 5000.0),
+            velocity: WorldPoint::ZERO,
+            born: Tick(age as u64),
+            removed: false,
+        });
+    }
+    // Every stored blob younger than its lifetime.
+    world.tick = Tick(crate::tuning::MAX_EJECTED as u64);
+    world.press_eject(thrower);
+    world.step();
+    assert_eq!(world.ejected.len(), crate::tuning::MAX_EJECTED);
+    assert!(total(&world, thrower) < 500.0, "the blob was thrown");
+    assert!(
+        !world.ejected.iter().any(|blob| blob.born == Tick(0)),
+        "the oldest made room"
+    );
+}
+
+#[test]
+fn blobs_nobody_eats_dry_up() {
+    let mut world = bare_world();
+    world.ejected.push(crate::world::Ejected {
+        position: WorldPoint::new(5000.0, 5000.0),
+        velocity: WorldPoint::ZERO,
+        born: world.tick,
+        removed: false,
+    });
+    steps(
+        &mut world,
+        crate::tuning::EJECTED_LIFETIME_TICKS as usize + 1,
+    );
+    assert!(world.ejected.is_empty());
+}

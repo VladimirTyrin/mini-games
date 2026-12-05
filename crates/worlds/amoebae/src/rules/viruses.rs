@@ -3,7 +3,7 @@ use crate::rules::eating::covers;
 use crate::rules::merge_delay;
 use crate::tuning::{
     EJECTED_MASS, MAX_PIECES, MAX_VIRUSES, POP_MIN_PIECE_MASS, POP_SPEED, VIRUS_FEEDS_TO_SHOOT,
-    VIRUS_MASS, VIRUS_SHOT_SPEED,
+    VIRUS_MASS, VIRUS_SHOT_SPEED, VIRUS_SHOTS_PER_TICK,
 };
 use crate::world::{Virus, World};
 
@@ -99,8 +99,8 @@ impl World {
             if virus.removed {
                 continue;
             }
-            let mut shots = 0u8;
-            let mut shot_direction = WorldPoint::new(1.0, 0.0);
+            let mut shots = [WorldPoint::ZERO; VIRUS_SHOTS_PER_TICK];
+            let mut shot_count = 0usize;
             let reach = virus.radius() + blob_radius;
             ejected_grid.for_each_near(virus.position, reach, |blob_index| {
                 let Some(blob) = ejected.get_mut(blob_index) else {
@@ -117,21 +117,23 @@ impl World {
                     virus.mass = Mass::new(VIRUS_MASS);
                     let fallback =
                         (virus.position - blob.position).normalized_or(WorldPoint::new(1.0, 0.0));
-                    shot_direction = blob.velocity.normalized_or(fallback);
-                    shots += 1;
+                    if let Some(shot) = shots.get_mut(shot_count) {
+                        *shot = blob.velocity.normalized_or(fallback);
+                        shot_count += 1;
+                    }
                 }
             });
             let position = virus.position;
             let radius = virus.radius();
-            for shot in 0..shots {
+            for (number, &direction) in shots.iter().take(shot_count).enumerate() {
                 if self.viruses.len() >= MAX_VIRUSES {
                     break;
                 }
-                // One behind the other, so shots of the same tick do not start on each other.
-                let start = radius * 2.0 * f32::from(shot + 1);
+                // Further out each, so shots of the same tick do not start on each other.
+                let start = radius * 2.0 * (number + 1) as f32;
                 self.viruses.push(Virus {
-                    position: (position + shot_direction * start).clamped_into_map(radius),
-                    velocity: shot_direction * VIRUS_SHOT_SPEED,
+                    position: (position + direction * start).clamped_into_map(radius),
+                    velocity: direction * VIRUS_SHOT_SPEED,
                     mass: Mass::new(VIRUS_MASS),
                     feeds: 0,
                     removed: false,

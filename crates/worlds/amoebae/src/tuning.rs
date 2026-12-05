@@ -14,8 +14,10 @@ pub const MAX_PLAYERS: usize = MAX_PEOPLE + TARGET_POPULATION;
 
 pub const MAX_PIECES: usize = 16;
 pub(crate) const MAX_LIVE_CELLS: usize = MAX_PLAYERS * MAX_PIECES;
-/// Cells eaten, merged or left behind stay in storage until the tick ends, and they were live
-/// cells a moment before: twice the live limit always has room, so adding a cell never fails.
+/// Cells eaten or merged during a tick stay in storage until it ends. A player's live pieces never
+/// exceed `MAX_PIECES`, and what one player can lose and grow back within a tick stays under as
+/// many again, while a leaving player's cells go at once: twice the live limit always has room,
+/// so adding a cell never fails.
 pub(crate) const CELL_CAPACITY: usize = 2 * MAX_LIVE_CELLS;
 
 pub const RADIUS_PER_SQRT_MASS: f32 = 10.0;
@@ -62,12 +64,17 @@ pub(crate) const EJECT_INTERVAL_TICKS: u64 = 3;
 /// A blob just thrown cannot be eaten at once, or its own cell would swallow it back.
 pub(crate) const EJECTED_EDIBLE_AFTER_TICKS: u64 = 5;
 pub(crate) const MAX_EJECTED: usize = 1000;
+/// Blobs nobody eats dry up after this long; with the storage full, a new blob takes the place of
+/// the oldest, so ejecting never stops working.
+pub(crate) const EJECTED_LIFETIME_TICKS: u64 = 60 * TICKS_PER_SECOND as u64;
 
 pub(crate) const VIRUS_MASS: f32 = 100.0;
 pub(crate) const VIRUS_TARGET: usize = 25;
 pub(crate) const MAX_VIRUSES: usize = 40;
 pub(crate) const VIRUS_SPAWN_INTERVAL_TICKS: u64 = TICKS_PER_SECOND as u64;
 pub(crate) const VIRUS_FEEDS_TO_SHOOT: u8 = 7;
+/// Shots one virus can fire in a tick (each its own way); more feeds in one tick only reset it.
+pub(crate) const VIRUS_SHOTS_PER_TICK: usize = 4;
 pub(crate) const VIRUS_SHOT_SPEED: f32 = 1500.0;
 pub(crate) const VIRUS_KEPT_PER_TICK: f32 = 0.9;
 /// A popped cell breaks into pieces no lighter than this (as far as its mass allows).

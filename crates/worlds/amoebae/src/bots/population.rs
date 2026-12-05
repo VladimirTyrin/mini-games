@@ -83,7 +83,7 @@ impl World {
         }
     }
 
-    fn add_bot(&mut self) -> Option<PlayerSlot> {
+    pub(crate) fn add_bot(&mut self) -> Option<PlayerSlot> {
         let mut taken = [false; BOT_NAME_COUNT as usize];
         for player in self.players.iter().flatten() {
             if let PlayerKind::Bot(mind) = player.kind

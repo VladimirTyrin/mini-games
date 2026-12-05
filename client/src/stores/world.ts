@@ -16,6 +16,7 @@ import { SnapshotBuffer } from "@/worlds/amoebae/snapshot-buffer";
 
 import { useConnectionStore } from "./connection";
 import { useToastStore } from "./toasts";
+import { RequestError } from "@/net/request-error";
 import { errorMessage } from "@/util/error-message";
 
 /** Where this device stands in the world. */
@@ -53,6 +54,17 @@ export const useWorldStore = defineStore("world", () => {
   const isDead = computed(() => phase.value === "player" && own.value?.life === AmoebaeLife.DEAD);
   const isProtected = computed(() => own.value?.life === AmoebaeLife.PROTECTED);
   const bySlot = computed(() => new Map(roster.value.map((player) => [player.slot, player])));
+
+  /** Whether the same player holds `slot` in `players` as in `before`. */
+  function sameOccupant(before: WorldPlayer | undefined, players: WorldPlayer[], slot: number): boolean {
+    const after = players.find((player) => player.slot === slot);
+    if (!before || !after) return false;
+    if (before.who.case === "person" && after.who.case === "person")
+      return before.who.value.id === after.who.value.id;
+    if (before.who.case === "botName" && after.who.case === "botName")
+      return before.who.value === after.who.value;
+    return false;
+  }
 
   function nameOf(slot: number): string {
     const player = bySlot.value.get(slot);
@@ -93,6 +105,11 @@ export const useWorldStore = defineStore("world", () => {
           population.value = next.worlds.find((world) => world.world === WorldKind.AMOEBAE) ?? null;
         }),
         session.events.on("worldRoster", (next) => {
+          const followed = camera.value.kind === "follow" ? camera.value : null;
+          if (followed && !sameOccupant(bySlot.value.get(followed.slot), next.players, followed.slot)) {
+            // The server falls back to the leader as well.
+            camera.value = { kind: "leader" };
+          }
           roster.value = next.players;
           spectators.value = next.spectators;
         }),
@@ -145,11 +162,12 @@ export const useWorldStore = defineStore("world", () => {
       if (reply.case === "worldJoined") accept(reply.value);
     } catch (error) {
       if (asked !== membership) return;
-      // Asking again for the role it had was refused (the world filled while this device was
+      // The server refused to take it back in its role (the world filled while this device was
       // away, say): back to the world's page rather than a frozen field. A refused switch of
-      // roles keeps the role it has.
+      // roles keeps the role it has; a lost connection keeps everything for the next sign-in.
       const current = phase.value === "player" ? WorldRole.PLAYER : WorldRole.SPECTATOR;
-      if (wasOutside || role === current) reset();
+      const refused = error instanceof RequestError && error.failure === "refused";
+      if (wasOutside || (refused && role === current)) reset();
       toasts.show(errorMessage(error));
     }
   }
@@ -162,16 +180,13 @@ export const useWorldStore = defineStore("world", () => {
     await connection.session?.request({ case: "leaveWorld", value: {} }).catch(() => undefined);
   }
 
-  function steer(targetX: number, targetY: number, split: boolean, eject: boolean): void {
+  /** `target` null: the pieces keep going where they were (a press with no pointer on the field). */
+  function steer(target: { x: number; y: number } | null, split: boolean, eject: boolean): void {
     if (phase.value !== "player") return;
+    const aim = target ? { x: Math.round(target.x), y: Math.round(target.y) } : undefined;
     connection.session?.send({
       case: "worldInput",
-      value: {
-        game: {
-          case: "amoebae",
-          value: { targetX: Math.round(targetX), targetY: Math.round(targetY), split, eject },
-        },
-      },
+      value: { game: { case: "amoebae", value: { target: aim, split, eject } } },
     });
   }
 

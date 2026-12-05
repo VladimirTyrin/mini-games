@@ -76,7 +76,7 @@ impl WorldActor {
         }
     }
 
-    fn handle(&mut self, command: WorldCommand) {
+    pub(super) fn handle(&mut self, command: WorldCommand) {
         match command {
             WorldCommand::Join {
                 session,
@@ -88,12 +88,8 @@ impl WorldActor {
             } => self.join(session, connection, identity, outbound, request_id, role),
             WorldCommand::Leave { session, reply } => {
                 self.leave(&session);
-                if let Some(ReplyTo {
-                    request_id,
-                    outbound,
-                }) = reply
-                {
-                    outbound.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
+                if let Some(reply) = reply {
+                    reply.send(&codec::reply(reply.request_id, Message::Ack(proto::Ack {})));
                 }
             }
             WorldCommand::Detach {
@@ -108,16 +104,21 @@ impl WorldActor {
             WorldCommand::Respawn {
                 session,
                 connection,
-                request_id,
-            } => self.respawn(&session, connection, request_id),
+                reply,
+            } => self.respawn(&session, connection, &reply),
             WorldCommand::SetCamera {
                 session,
                 connection,
-                request_id,
+                reply,
                 camera,
-            } => self.set_camera(&session, connection, request_id, camera),
+            } => self.set_camera(&session, connection, &reply, camera),
             WorldCommand::Stop => {}
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn member_role(&self, session: &SessionId) -> Option<MemberRole> {
+        self.members.get(session).map(|member| member.role)
     }
 
     fn spectator_count(&self) -> usize {
@@ -241,10 +242,10 @@ impl WorldActor {
         let Some(proto::world_input::Game::Amoebae(input)) = &input.game else {
             return;
         };
-        self.world.set_target(
-            slot,
-            WorldPoint::from_target_input(input.target_x, input.target_y),
-        );
+        if let Some(target) = &input.target {
+            self.world
+                .set_target(slot, WorldPoint::from_target_input(target.x, target.y));
+        }
         if input.split {
             self.world.press_split(slot);
         }
@@ -253,22 +254,14 @@ impl WorldActor {
         }
     }
 
-    fn reply(&self, session: &SessionId, message: &proto::ServerMessage) {
-        if let Some(outbound) = self
-            .members
-            .get(session)
-            .and_then(|member| member.presence.outbound())
-        {
-            outbound.send(message);
-        }
-    }
-
-    fn respawn(&mut self, session: &SessionId, connection: ConnectionId, request_id: u32) {
+    fn respawn(&mut self, session: &SessionId, connection: ConnectionId, reply: &ReplyTo) {
+        let request_id = reply.request_id;
         let Some(MemberRole::Player(slot)) = self.role_of(session, connection) else {
-            return self.reply(
-                session,
-                &codec::error(request_id, proto::ErrorCode::NotInWorld, "not a player"),
-            );
+            return reply.send(&codec::error(
+                request_id,
+                proto::ErrorCode::NotInWorld,
+                "not a player",
+            ));
         };
         let answer = match self.world.respawn(slot) {
             // A second tap that arrives after the first one respawned: the player is in, as asked.
@@ -286,42 +279,38 @@ impl WorldActor {
                 refusal.to_string(),
             ),
         };
-        self.reply(session, &answer);
+        reply.send(&answer);
     }
 
     fn set_camera(
         &mut self,
         session: &SessionId,
         connection: ConnectionId,
-        request_id: u32,
+        reply: &ReplyTo,
         request: proto::SetWorldCamera,
     ) {
+        let request_id = reply.request_id;
         let Some(MemberRole::Spectator(_)) = self.role_of(session, connection) else {
-            return self.reply(
-                session,
-                &codec::error(request_id, proto::ErrorCode::NotInWorld, "not a spectator"),
-            );
+            return reply.send(&codec::error(
+                request_id,
+                proto::ErrorCode::NotInWorld,
+                "not a spectator",
+            ));
         };
         let Some(camera) = Camera::parse(request) else {
-            return self.reply(
-                session,
-                &codec::error(
-                    request_id,
-                    proto::ErrorCode::InvalidRequest,
-                    "no camera given",
-                ),
-            );
+            return reply.send(&codec::error(
+                request_id,
+                proto::ErrorCode::InvalidRequest,
+                "no camera given",
+            ));
         };
         if let Some(member) = self.members.get_mut(session) {
             member.role = MemberRole::Spectator(camera);
         }
-        self.reply(
-            session,
-            &codec::reply(request_id, Message::Ack(proto::Ack {})),
-        );
+        reply.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
     }
 
-    fn tick(&mut self) {
+    pub(super) fn tick(&mut self) {
         self.drop_long_away();
         self.world.step();
         self.pass_on_events();
@@ -353,8 +342,15 @@ impl WorldActor {
     fn pass_on_events(&mut self) {
         for event in self.world.events() {
             match *event {
-                WorldEvent::PlayerJoined { .. } | WorldEvent::PlayerLeft { .. } => {
+                WorldEvent::PlayerJoined { .. } => self.roster_changed = true,
+                WorldEvent::PlayerLeft { slot } => {
                     self.roster_changed = true;
+                    // The slot may be taken by someone else at once: follow the leader instead.
+                    for member in self.members.values_mut() {
+                        if member.role == MemberRole::Spectator(Camera::Follow(slot)) {
+                            member.role = MemberRole::Spectator(Camera::Leader);
+                        }
+                    }
                 }
                 WorldEvent::Eaten { victim, eater } => {
                     let died = codec::push(Message::WorldPlayerOut(proto::WorldPlayerOut {
@@ -413,7 +409,11 @@ impl WorldActor {
                 ),
                 MemberRole::Spectator(Camera::Leader) => (view_of(world, leader), None),
             };
-            member.frame.tick = world.tick().0;
+            let tick = world.tick().0;
+            if !snapshot::frame_due(area, tick) {
+                continue;
+            }
+            member.frame.tick = tick;
             if let Some(proto::world_frame::Game::Amoebae(snapshot)) = &mut member.frame.game {
                 snapshot::fill(world, area, own, snapshot);
             }

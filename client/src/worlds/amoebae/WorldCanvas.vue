@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { useWorldStore } from "@/stores/world";
 
@@ -13,6 +13,8 @@ const STEER_EVERY_MS = 50;
 const STEER_MIN_MOVE = 3;
 /** Free-camera moves go to the server at most this often. */
 const CAMERA_EVERY_MS = 100;
+/** The server's eject interval (`EJECT_INTERVAL_TICKS`). */
+const EJECT_EVERY_TICKS = 3;
 /** How fast the zoom follows the view (per second, exponential). */
 const ZOOM_EASE = 6;
 const MIN_FREE_HALF_SIDE = 200;
@@ -36,6 +38,7 @@ let steerSentAt = 0;
 let steerSent = { x: Number.NaN, y: Number.NaN };
 let splitPressed = false;
 let ejectPressed = false;
+let ejectSentAt = Number.NEGATIVE_INFINITY;
 
 /** Pointers down, for dragging and pinching the free camera. */
 const touches = new Map<number, { x: number; y: number }>();
@@ -55,9 +58,11 @@ function resize(): void {
 }
 
 function sendSteering(now: number, force: boolean): void {
-  if (world.phase !== "player" || !pointer) {
-    if (force && world.phase === "player") {
-      world.steer(camera.x, camera.y, splitPressed, ejectPressed);
+  if (world.phase !== "player") return;
+  if (!pointer) {
+    // No finger on the field: a press leaves the pieces going where they were.
+    if (force) {
+      world.steer(null, splitPressed, ejectPressed);
       splitPressed = ejectPressed = false;
     }
     return;
@@ -66,13 +71,15 @@ function sendSteering(now: number, force: boolean): void {
   const moved = Math.hypot(target.x - steerSent.x, target.y - steerSent.y);
   const due = now - steerSentAt >= STEER_EVERY_MS && (moved >= STEER_MIN_MOVE || Number.isNaN(moved));
   if (!force && !due) return;
-  world.steer(target.x, target.y, splitPressed, ejectPressed);
+  world.steer(target, splitPressed, ejectPressed);
   splitPressed = ejectPressed = false;
   steerSent = target;
   steerSentAt = now;
 }
 
 function sendFreeCamera(now: number): void {
+  // A pan still waiting when the spectator picked someone to follow is dropped, not sent late.
+  if (world.camera.kind !== "free") freeDirty = false;
   if (!freeDirty || now - freeSentAt < CAMERA_EVERY_MS) return;
   freeDirty = false;
   freeSentAt = now;
@@ -192,12 +199,20 @@ function split(): void {
 }
 
 function eject(): void {
+  // The server ejects at most this often; a held key or button need not ask faster.
+  const now = performance.now();
+  if (now - ejectSentAt < world.tickMs * EJECT_EVERY_TICKS) return;
+  ejectSentAt = now;
   ejectPressed = true;
-  sendSteering(performance.now(), true);
+  sendSteering(now, true);
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (world.phase !== "player" || event.target instanceof HTMLInputElement) return;
+  if (world.phase !== "player") return;
+  // Space on a focused button presses the button; nothing plays under an open dialog.
+  const focused = event.target instanceof Element ? event.target : null;
+  if (focused?.closest("button, a, input, textarea, select") || document.querySelector("[role=dialog]"))
+    return;
   // By key position, so W works in any keyboard layout.
   if (event.code === "Space") {
     event.preventDefault();
@@ -207,6 +222,12 @@ function onKey(event: KeyboardEvent): void {
     eject();
   }
 }
+
+// After (re)joining the server waits for a target: send the next one even if the pointer is still.
+watch(
+  () => world.joined,
+  () => (steerSent = { x: Number.NaN, y: Number.NaN }),
+);
 
 let observer: ResizeObserver | null = null;
 onMounted(() => {

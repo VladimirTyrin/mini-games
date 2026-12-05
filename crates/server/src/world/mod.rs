@@ -16,6 +16,8 @@ mod world_role;
 
 #[cfg(test)]
 mod snapshot_tests;
+#[cfg(test)]
+mod world_actor_tests;
 
 pub(crate) use reply_to::ReplyTo;
 pub(crate) use world_actor::WorldActor;

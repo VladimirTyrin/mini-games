@@ -59,6 +59,17 @@ describe("SnapshotBuffer", () => {
     expect(frame?.cells[0]?.x).toBeCloseTo(25);
   });
 
+  it("draws further behind when frames come further apart", () => {
+    const buffer = new SnapshotBuffer(TICK_MS);
+    // A whole-map view: a frame every third tick.
+    for (const tick of [3, 6, 9, 12]) {
+      buffer.push(ticked(tick, [{ id: 1, x: tick * 10 }]), tick * TICK_MS);
+    }
+    expect(buffer.renderTick(12 * TICK_MS)).toBeCloseTo(12 - 4.5);
+    // Between frames 6 and 9 rather than stuck on the newest.
+    expect(buffer.frameAt(12 * TICK_MS)?.cells[0]?.x).toBeCloseTo(75);
+  });
+
   it("ignores an old snapshot and starts over after a server restart", () => {
     const buffer = new SnapshotBuffer(TICK_MS);
     buffer.push(ticked(100, []), 0);

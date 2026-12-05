@@ -32,10 +32,12 @@ player only what is near them. There is no offline mode and no replay.
   pieces. Pieces push apart until their merge time (10 s plus a little per unit of mass), then
   the bigger of a pair absorbs the other once it covers its centre.
 - **Eject** throws a blob of 12 from every piece of at least 32 (costing 16), at most every 3
-  ticks. Anyone can eat it after a moment.
+  ticks. Anyone can eat it after a moment; one nobody eats dries up after a minute, and with 1000
+  blobs about, a new one takes the place of the oldest.
 - **Viruses** (25 by default, at most 40): a cell 1.25× heavier than a virus that covers it
   swallows it and bursts into as many pieces as it can still have. Smaller cells pass under. A
-  virus fed seven blobs shoots a new virus the way the last blob flew.
+  virus fed seven blobs shoots a new virus the way the seventh blob flew (up to four shots a
+  tick, each its own way).
 - Only a player kills: death is "eaten by" someone. A person plays again with a button; bots
   respawn on their own after 2 s.
 
@@ -52,7 +54,7 @@ Every number lives in `crates/worlds/amoebae/src/tuning.rs`, to be tuned by play
   every 4 ticks, taking turns. Their names are indices into the client's list
   (`t.amoebae.botNames`); the world sends no words.
 - An empty world keeps living with its bots.
-- A player who loses the connection keeps the cell, standing still, for `world_away_grace`
+- A player who loses the connection keeps the cell, its pieces no longer steered, for `world_away_grace`
   (10 s). The client asks to join again after it reconnects, which takes the same cell back; a
   resume alone does not (a reloaded page may not want the world), so the cell goes when the grace
   runs out.
@@ -91,13 +93,16 @@ production it can move to a runtime of its own.
   queue, so a leave sent right after a join is handled after it and answered after it.
   `WorldInput`, `Respawn` and `SetWorldCamera` go from the connection straight to the world:
   inputs arrive at the tick rate. The world checks that each comes from the member's current
-  connection.
+  connection and answers on the connection that asked; a message sent with request id 0 gets no
+  answer.
 - The hub tells the world about disconnects (`Detach`) and ended sessions (`Leave`) of every
   session; the world ignores those it does not know.
 - Each tick every member gets a `WorldFrame` holding an `AmoebaeSnapshot` of its area: a player's view, the view of the
   player a spectator follows (the leader by default), or a spectator's free camera (any square up
-  to the whole map with a margin). The area is the view grown by 15 % so nothing pops in at the
-  screen's edge. Wider than 3000 units, food is left out (it would be a pixel or two).
+  to the whole map with a margin). A spectator following a player who leaves falls back to the
+  leader, not to whoever takes the slot next. The area is the view grown by 15 % so nothing pops
+  in at the screen's edge. Wider than 3000 units, food is left out (it would be a pixel or two)
+  and the view gets a frame every third tick: a whole-map view is the biggest frame there is.
 - The roster (`WorldRoster`: everyone by mass, with names or bot-name indices, colours and the
   spectator count) goes out once a second and whenever someone joins or leaves. A player whose
   last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
@@ -135,13 +140,16 @@ only if measurements ever demand it.
   the link. Only known world ids match the route (`WORLD_IDS`); others go home, and the old
   `#/world` redirects.
 - `stores/world.ts` holds membership, the roster and a `SnapshotBuffer`; the canvas draws 2.5
-  ticks behind the newest snapshot on a clock set by the earliest arrivals, blending cells by id.
+  ticks behind the newest snapshot (or a gap and a half, when frames come further apart) on a
+  clock set by the earliest arrivals, blending cells by id.
   No prediction of one's own cell.
 - The camera fits the snapshot's square to the screen's longer side and eases its zoom.
 - Look: amoebae in a Petri dish: wobbling translucent membranes with a drifting nucleus,
   bacteria for food, spiky purple viruses, the map's edge as the dish's glass wall.
-- Controls: the cell swims towards the mouse or the finger; Space / W (by key position, any
-  layout) and on-screen buttons split and eject. Spectators drag to pan, scroll or pinch to zoom,
+- Controls: the cell swims towards the mouse or the finger (lifted, it swims on to the last
+  target); Space / W (by key position, any layout) and on-screen buttons split and eject. A press
+  sends no target when no finger is on the field, so it does not turn the pieces. Ejects go no
+  faster than the server takes them. Spectators drag to pan, scroll or pinch to zoom,
   pick a player in the Online panel to follow, or follow the leader.
 - The **Online panel**: everyone by mass, bots marked 🤖, a "Hide bots" switch; collapsed on
   phones, open on wide screens.

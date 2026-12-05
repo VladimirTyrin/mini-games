@@ -105,14 +105,14 @@ impl World {
             }
         });
 
-        // A bot big enough to burst on a virus steers clear of the ones close by.
+        // A bot big enough to burst on a virus steers clear of the ones close by, threat or not.
+        let mut avoid = WorldPoint::ZERO;
         let mut closest_virus: Option<WorldPoint> = None;
         let bursts = main.mass.get() >= VIRUS_MASS * EAT_RATIO;
         self.for_each_virus_in(view, |virus| {
             let distance = virus.position.distance(main.position);
             if bursts && distance < virus.radius + main_radius * 1.5 {
-                flee +=
-                    (main.position - virus.position).normalized_or(WorldPoint::new(0.0, 1.0)) * 0.5;
+                avoid += (main.position - virus.position).normalized_or(WorldPoint::new(0.0, 1.0));
             }
             if closest_virus.is_none_or(|closest| distance < closest.distance(main.position)) {
                 closest_virus = Some(virus.position);
@@ -128,13 +128,14 @@ impl World {
                 self.press_eject(slot);
                 return;
             }
-            let away = (flee + wall_push(main.position)).normalized_or(WorldPoint::new(1.0, 0.0));
+            let away = (flee + avoid * 0.5 + wall_push(main.position))
+                .normalized_or(WorldPoint::new(1.0, 0.0));
             self.set_target(slot, main.position + away * FLEE_DISTANCE);
             return;
         }
 
         if let Some(prey) = best_prey {
-            self.set_target(slot, prey.position);
+            self.set_target(slot, around(main.position, prey.position, avoid));
             let reach = main_radius * SPLIT_REACH_RADII;
             if character == Character::Aggressive
                 && pieces == 1
@@ -148,7 +149,7 @@ impl World {
         }
 
         if let Some(food) = self.nearest_food(main.position, view.half_side * 0.6) {
-            self.set_target(slot, food);
+            self.set_target(slot, around(main.position, food, avoid));
             return;
         }
         if old_target.is_none_or(|target| target.distance(main.position) < main_radius * 2.0) {
@@ -199,6 +200,22 @@ impl World {
         });
         nearest
     }
+}
+
+/// `goal`, bent around the viruses `avoid` points away from (zero when there are none): away
+/// from them and sideways, so a virus right on the way is passed rather than run from.
+fn around(from: WorldPoint, goal: WorldPoint, avoid: WorldPoint) -> WorldPoint {
+    if avoid == WorldPoint::ZERO {
+        return goal;
+    }
+    let toward = (goal - from).normalized_or(WorldPoint::ZERO);
+    let away = avoid.normalized_or(WorldPoint::ZERO);
+    let mut side = WorldPoint::new(-away.y, away.x);
+    if side.dot(toward) < 0.0 {
+        side = side * -1.0;
+    }
+    let distance = goal.distance(from).max(FLEE_DISTANCE * 0.5);
+    from + (toward + away + side).normalized_or(side) * distance
 }
 
 /// Points away from walls the position is close to, stronger the closer it is.

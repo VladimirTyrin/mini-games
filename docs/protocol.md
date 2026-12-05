@@ -247,10 +247,12 @@ game's own part travels inside them (`oneof game`); the only world so far is Amo
   `WorldJoined` with the player's slot and the game's fixed numbers, or `ERROR_CODE_WORLD_FULL`.
   After a reconnect the client sends `JoinWorld` again: within the grace it gets the same cell
   back. A resume alone does not bring the session back into the world.
-- `WorldInput` (for Amoebae: target in world units, split and eject presses) is fire-and-forget (request id
+- `WorldInput` (for Amoebae: an optional target in world units, split and eject presses; no
+  target leaves the pieces going where they were) is fire-and-forget (request id
   0), sent when something changed, at most at the tick rate. `Respawn` (players) and
   `SetWorldCamera` (spectators: follow a slot, or a free square) answer `Ack`, or
-  `ERROR_CODE_NOT_IN_WORLD` for the wrong role. A respawn of a player already alive (a second
+  `ERROR_CODE_NOT_IN_WORLD` for the wrong role, on the connection that sent them; sent with
+  request id 0 they get no answer. A respawn of a player already alive (a second
   tap) answers `Ack` as well. `LeaveWorld` answers `Ack`, always after the answer to a
   `JoinWorld` sent before it.
 - Pushes: a binary `WorldFrame` every tick, `WorldRoster` once a second and on joins and

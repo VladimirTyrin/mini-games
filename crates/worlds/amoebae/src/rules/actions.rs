@@ -68,9 +68,6 @@ impl World {
             return;
         };
         for index in list.iter() {
-            if self.ejected.len() >= MAX_EJECTED {
-                return;
-            }
             let spread = (self.random_unit() - 0.5) * 2.0 * EJECT_SPREAD_RADIANS;
             let born = self.tick;
             let Some(cell) = self.cells.get_mut(index) else {
@@ -85,12 +82,30 @@ impl World {
             let direction = WorldPoint::from_angle(angle);
             let start =
                 cell.position + direction * (cell.radius() + Mass::new(EJECTED_MASS).radius());
-            self.ejected.push(Ejected {
+            let blob = Ejected {
                 position: start.clamped_into_map(0.0),
                 velocity: direction * EJECT_SPEED,
                 born,
                 removed: false,
-            });
+            };
+            self.store_ejected(blob);
+        }
+    }
+}
+
+impl World {
+    /// Adds a blob, or puts it in place of the oldest one when the storage is full.
+    fn store_ejected(&mut self, blob: Ejected) {
+        if self.ejected.len() < MAX_EJECTED {
+            self.ejected.push(blob);
+            return;
+        }
+        let oldest = self
+            .ejected
+            .iter_mut()
+            .min_by_key(|stored| (!stored.removed, stored.born));
+        if let Some(oldest) = oldest {
+            *oldest = blob;
         }
     }
 }

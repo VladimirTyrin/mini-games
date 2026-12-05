@@ -76,11 +76,14 @@ async fn a_player_joins_sees_the_world_and_steers() {
     assert!(!first.food_x.is_empty());
     let start_x = own_cell_x(&first, slot).expect("its own cell is in view");
 
+    // Towards the farther wall, so the cell has room to swim whatever its spawn point.
+    let east = start_x < 3000;
     ada.send(Request::WorldInput(proto::WorldInput {
         game: Some(proto::world_input::Game::Amoebae(proto::AmoebaeInput {
-            target_x: 6000,
-            target_y: first.cell_y[first.cell_owners.iter().position(|&o| o == slot).unwrap()]
-                as i32,
+            target: Some(proto::AmoebaeTarget {
+                x: if east { 6000 } else { 0 },
+                y: first.cell_y[first.cell_owners.iter().position(|&o| o == slot).unwrap()] as i32,
+            }),
             split: false,
             eject: false,
         })),
@@ -89,7 +92,14 @@ async fn a_player_joins_sees_the_world_and_steers() {
     let mut moved = false;
     for _ in 0..50 {
         let snapshot = ada.snapshot().await;
-        if own_cell_x(&snapshot, slot).is_some_and(|x| x > start_x + 20) {
+        let swam = |x: u32| {
+            if east {
+                x > start_x + 20
+            } else {
+                x + 20 < start_x
+            }
+        };
+        if own_cell_x(&snapshot, slot).is_some_and(swam) {
             moved = true;
             break;
         }
@@ -253,4 +263,30 @@ async fn an_unknown_role_is_refused() {
     let mut ada = server.guest("Ada").await.client;
     let reply = ada.request(join(proto::WorldRole::Unspecified)).await;
     expect_error(reply, proto::ErrorCode::InvalidRequest);
+}
+
+#[tokio::test]
+async fn a_session_taken_over_by_another_tab_leaves_the_world_unless_that_tab_joins() {
+    let server = TestServer::start_with(|config| {
+        config.timing = quick_timing();
+        config.timing.world_away_grace = Duration::from_millis(300);
+    })
+    .await;
+    let signed_in = server.guest("Ada").await;
+    let token = signed_in.welcome.resume_token.clone();
+    let mut first_tab = signed_in.client;
+    joined(first_tab.request(join(proto::WorldRole::Player)).await);
+
+    // A second tab resumes the same session while the first is still connected.
+    let mut second_tab = server.client().await;
+    second_tab
+        .hello_guest("Ada", &token)
+        .await
+        .expect("resumed");
+    assert!(first_tab.closed().await, "the first tab is cut off");
+
+    let mut bob = server.guest("Bob").await.client;
+    joined(bob.request(join(proto::WorldRole::Spectator)).await);
+    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
+        .await;
 }

@@ -5,12 +5,18 @@ package minigames.v2;
 // Amoebae's own messages, carried by the world messages of world.proto. Coordinates and radii are
 // whole world units.
 
-// Where the player's pieces swim; `split` and `eject` are presses, acted on at the next tick.
+// `split` and `eject` are presses, acted on at the next tick.
 message AmoebaeInput {
-  sint32 target_x = 1;
-  sint32 target_y = 2;
-  bool split = 3;
-  bool eject = 4;
+  // Where the pieces swim from now on. Unset: they keep going where they were (a press with no
+  // pointer on the field).
+  AmoebaeTarget target = 1;
+  bool split = 2;
+  bool eject = 3;
+}
+
+message AmoebaeTarget {
+  sint32 x = 1;
+  sint32 y = 2;
 }
 
 message AmoebaeRules {

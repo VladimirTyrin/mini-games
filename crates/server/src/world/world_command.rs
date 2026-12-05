@@ -36,15 +36,16 @@ pub(crate) enum WorldCommand {
         connection: ConnectionId,
         input: proto::WorldInput,
     },
+    /// Answered on the connection that asked, member or not.
     Respawn {
         session: SessionId,
         connection: ConnectionId,
-        request_id: u32,
+        reply: ReplyTo,
     },
     SetCamera {
         session: SessionId,
         connection: ConnectionId,
-        request_id: u32,
+        reply: ReplyTo,
         camera: proto::SetWorldCamera,
     },
     Stop,

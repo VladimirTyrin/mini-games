@@ -127,3 +127,36 @@ fn every_seven_feeds_shoot_a_virus_even_in_one_tick() {
     world.feed_viruses();
     assert_eq!(world.viruses.len(), 3);
 }
+
+#[test]
+fn shots_of_one_tick_keep_their_own_directions() {
+    let mut world = bare_world();
+    put_virus(&mut world, WorldPoint::new(3000.0, 3000.0));
+    for (count, velocity) in [
+        (VIRUS_FEEDS_TO_SHOOT, WorldPoint::new(1.0, 0.0)),
+        (VIRUS_FEEDS_TO_SHOOT, WorldPoint::new(0.0, 1.0)),
+    ] {
+        for _ in 0..count {
+            world.ejected.push(Ejected {
+                position: WorldPoint::new(3000.0, 3000.0),
+                velocity,
+                born: world.tick,
+                removed: false,
+            });
+        }
+    }
+    world
+        .ejected_grid
+        .rebuild(&world.ejected, Ejected::live_position);
+    world.feed_viruses();
+    let mut directions: Vec<WorldPoint> = world.viruses[1..]
+        .iter()
+        .map(|virus| virus.velocity.normalized_or(WorldPoint::ZERO))
+        .collect();
+    directions.sort_by(|a, b| a.x.total_cmp(&b.x));
+    assert_eq!(directions.len(), 2);
+    assert!(
+        directions[0].y > 0.99 && directions[1].x > 0.99,
+        "{directions:?}"
+    );
+}
