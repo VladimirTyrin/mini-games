@@ -14,8 +14,9 @@ for everyone: eat smaller cells, flee bigger ones.
   latest [GitHub release](https://github.com/VladimirTyrin/mini-games/releases)). Android asks to
   allow installing from your browser the first time. The app updates itself afterwards.
 
-Games against bots run entirely on your device and work offline. **Online lobbies** opens lobbies:
-play with friends, chat, watch matches and replays. Sign in as a guest or with Google.
+Games against bots run entirely on your device and work offline. In **Online lobbies**
+you play with friends, chat, watch matches and replays; **Amoebae** is one world for everyone
+online. Sign in as a guest or with Google.
 
 ## How it works
 
