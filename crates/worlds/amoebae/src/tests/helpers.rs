@@ -26,7 +26,7 @@ pub(super) fn place(world: &mut World, position: WorldPoint, mass: f32) -> Playe
     player.life = Life::Alive {
         protected_until: Tick(0),
     };
-    player.target = position;
+    player.steering = crate::world::Steering::Toward(position);
     world.finish_tick();
     slot
 }

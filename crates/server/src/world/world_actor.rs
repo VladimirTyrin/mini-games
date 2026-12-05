@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use axum::body::Bytes;
 use mg_amoebae::tuning::{
     EJECTED_MASS, FOOD_RADIUS, MAP_SIDE, MAX_PEOPLE, MAX_PLAYERS, TICKS_PER_SECOND,
 };
-use mg_amoebae::{Mass, PlayerSlot, Standing, ViewArea, World, WorldEvent, WorldPoint};
+use mg_amoebae::{
+    Mass, PlayerSlot, RespawnRefusal, Standing, ViewArea, World, WorldEvent, WorldPoint,
+};
 use mg_protocol::proto;
 use mg_protocol::proto::server_message::Message;
-use prost::Message as _;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
 
@@ -16,6 +16,7 @@ use super::camera::Camera;
 use super::member::Member;
 use super::member_role::MemberRole;
 use super::presence::Presence;
+use super::reply_to::ReplyTo;
 use super::roster::roster;
 use super::snapshot;
 use super::world_command::WorldCommand;
@@ -41,7 +42,7 @@ pub(crate) struct WorldActor {
     timing: Timing,
     standings: Vec<Standing>,
     roster_changed: bool,
-    last_summary: proto::WorldSummary,
+    last_summary: proto::WorldPopulation,
     last_summary_sent: Option<Instant>,
 }
 
@@ -55,7 +56,7 @@ impl WorldActor {
             timing,
             standings: Vec::with_capacity(MAX_PLAYERS),
             roster_changed: true,
-            last_summary: proto::WorldSummary::default(),
+            last_summary: proto::WorldPopulation::default(),
             last_summary_sent: None,
         }
     }
@@ -85,15 +86,16 @@ impl WorldActor {
                 request_id,
                 role,
             } => self.join(session, connection, identity, outbound, request_id, role),
-            WorldCommand::Leave {
-                session,
-                request_id,
-            } => self.leave(&session, request_id),
-            WorldCommand::Attach {
-                session,
-                connection,
-                outbound,
-            } => self.attach(&session, connection, outbound),
+            WorldCommand::Leave { session, reply } => {
+                self.leave(&session);
+                if let Some(ReplyTo {
+                    request_id,
+                    outbound,
+                }) = reply
+                {
+                    outbound.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
+                }
+            }
             WorldCommand::Detach {
                 session,
                 connection,
@@ -137,9 +139,6 @@ impl WorldActor {
         let current = self.members.get(&session).map(|member| member.role);
         let new_role = match (current, role) {
             (Some(MemberRole::Player(slot)), WorldRole::Player) => MemberRole::Player(slot),
-            (Some(MemberRole::Spectator(camera)), WorldRole::Spectator) => {
-                MemberRole::Spectator(camera)
-            }
             (_, WorldRole::Player) => match self.world.join_person() {
                 Ok(slot) => MemberRole::Player(slot),
                 Err(full) => {
@@ -151,7 +150,8 @@ impl WorldActor {
                 }
             },
             (_, WorldRole::Spectator) => {
-                if current.is_none() && self.spectator_count() >= Limits::MAX_WORLD_SPECTATORS {
+                let already_watching = matches!(current, Some(MemberRole::Spectator(_)));
+                if !already_watching && self.spectator_count() >= Limits::MAX_WORLD_SPECTATORS {
                     return outbound.send(&codec::error(
                         request_id,
                         proto::ErrorCode::WorldFull,
@@ -200,32 +200,13 @@ impl WorldActor {
         }
     }
 
-    fn leave(&mut self, session: &SessionId, request_id: u32) {
+    fn leave(&mut self, session: &SessionId) {
         let Some(member) = self.members.remove(session) else {
             return;
         };
         if let MemberRole::Player(slot) = member.role {
             self.remove_person(slot);
         }
-        if request_id != 0
-            && let Some(outbound) = member.presence.outbound()
-        {
-            outbound.send(&codec::reply(request_id, Message::Ack(proto::Ack {})));
-        }
-        self.roster_changed = true;
-    }
-
-    fn attach(&mut self, session: &SessionId, connection: ConnectionId, outbound: Outbound) {
-        let Some(member) = self.members.get_mut(session) else {
-            return;
-        };
-        outbound.send(&codec::push(Message::WorldJoined(world_joined(
-            member.role,
-        ))));
-        member.presence = Presence::Connected {
-            connection,
-            outbound,
-        };
         self.roster_changed = true;
     }
 
@@ -239,11 +220,9 @@ impl WorldActor {
         member.presence = Presence::Away {
             since: Instant::now(),
         };
-        // An away player's cells stop where they are instead of swimming on.
-        if let MemberRole::Player(slot) = member.role
-            && let Some(status) = self.world.status_of(slot)
-        {
-            self.world.set_target(slot, status.view.center);
+        // An away player's pieces stop where they are instead of swimming on or gathering.
+        if let MemberRole::Player(slot) = member.role {
+            self.world.stop_steering(slot);
         }
     }
 
@@ -257,6 +236,9 @@ impl WorldActor {
 
     fn input(&mut self, session: &SessionId, connection: ConnectionId, input: &proto::WorldInput) {
         let Some(MemberRole::Player(slot)) = self.role_of(session, connection) else {
+            return;
+        };
+        let Some(proto::world_input::Game::Amoebae(input)) = &input.game else {
             return;
         };
         self.world.set_target(
@@ -289,8 +271,16 @@ impl WorldActor {
             );
         };
         let answer = match self.world.respawn(slot) {
-            Ok(()) => codec::reply(request_id, Message::Ack(proto::Ack {})),
-            Err(refusal) => codec::error(
+            // A second tap that arrives after the first one respawned: the player is in, as asked.
+            Ok(()) | Err(RespawnRefusal::StillAlive) => {
+                codec::reply(request_id, Message::Ack(proto::Ack {}))
+            }
+            Err(refusal @ RespawnRefusal::NoSuchPlayer) => codec::error(
+                request_id,
+                proto::ErrorCode::NotInWorld,
+                refusal.to_string(),
+            ),
+            Err(refusal @ RespawnRefusal::NotAPerson) => codec::error(
                 request_id,
                 proto::ErrorCode::InvalidRequest,
                 refusal.to_string(),
@@ -335,6 +325,7 @@ impl WorldActor {
         self.drop_long_away();
         self.world.step();
         self.pass_on_events();
+        self.world.standings(&mut self.standings);
         let tick = self.world.tick().0;
         if self.roster_changed || tick.is_multiple_of(ROSTER_EVERY_TICKS) {
             self.send_roster();
@@ -355,7 +346,7 @@ impl WorldActor {
             .map(|(session, _)| session.clone())
             .collect();
         for session in gone {
-            self.leave(&session, 0);
+            self.leave(&session);
         }
     }
 
@@ -365,9 +356,11 @@ impl WorldActor {
                 WorldEvent::PlayerJoined { .. } | WorldEvent::PlayerLeft { .. } => {
                     self.roster_changed = true;
                 }
-                WorldEvent::Died { victim, eaten_by } => {
-                    let died = codec::push(Message::WorldDied(proto::WorldDied {
-                        eaten_by_slot: eaten_by.index() as u32,
+                WorldEvent::Eaten { victim, eater } => {
+                    let died = codec::push(Message::WorldPlayerOut(proto::WorldPlayerOut {
+                        game: Some(proto::world_player_out::Game::Amoebae(proto::AmoebaeOut {
+                            eater_slot: eater.index() as u32,
+                        })),
                     }));
                     for member in self.members.values() {
                         if member.role == MemberRole::Player(victim)
@@ -384,7 +377,6 @@ impl WorldActor {
 
     fn send_roster(&mut self) {
         self.roster_changed = false;
-        self.world.standings(&mut self.standings);
         let people = &self.people;
         let message = roster(
             &self.world,
@@ -421,16 +413,19 @@ impl WorldActor {
                 ),
                 MemberRole::Spectator(Camera::Leader) => (view_of(world, leader), None),
             };
-            snapshot::fill(world, area, own, &mut member.snapshot);
-            member.encoded.clear();
-            if member.snapshot.encode(&mut member.encoded).is_ok() {
-                outbound.send_binary(Bytes::copy_from_slice(&member.encoded));
+            member.frame.tick = world.tick().0;
+            if let Some(proto::world_frame::Game::Amoebae(snapshot)) = &mut member.frame.game {
+                snapshot::fill(world, area, own, snapshot);
+            }
+            if let Some(frame) = snapshot::encode_frame(&member.frame, &mut member.encoded) {
+                outbound.send_binary(frame);
             }
         }
     }
 
     fn report_summary(&mut self) {
-        let summary = proto::WorldSummary {
+        let summary = proto::WorldPopulation {
+            world: proto::WorldKind::Amoebae as i32,
             people: u32::try_from(self.world.people_count()).unwrap_or(u32::MAX),
             spectators: u32::try_from(self.spectator_count()).unwrap_or(u32::MAX),
         };
@@ -441,7 +436,7 @@ impl WorldActor {
         if summary != self.last_summary && due {
             self.last_summary = summary;
             self.last_summary_sent = Some(now);
-            self.hub.send(HubCommand::WorldSummary(summary));
+            self.hub.send(HubCommand::WorldPopulation(summary));
         }
     }
 }
@@ -463,12 +458,15 @@ fn world_joined(role: MemberRole) -> proto::WorldJoined {
         MemberRole::Spectator(_) => (WorldRole::Spectator, None),
     };
     proto::WorldJoined {
+        world: proto::WorldKind::Amoebae as i32,
         role: role.to_wire() as i32,
         slot,
-        map_side: MAP_SIDE as u32,
         ticks_per_second: TICKS_PER_SECOND,
-        food_radius: FOOD_RADIUS.round() as u32,
-        ejected_radius: Mass::new(EJECTED_MASS).radius().round() as u32,
         max_people: MAX_PEOPLE as u32,
+        game: Some(proto::world_joined::Game::Amoebae(proto::AmoebaeRules {
+            map_side: MAP_SIDE as u32,
+            food_radius: FOOD_RADIUS.round() as u32,
+            ejected_radius: Mass::new(EJECTED_MASS).radius().round() as u32,
+        })),
     }
 }

@@ -61,14 +61,17 @@ function pick(slot: number): void {
             <span class="w-6 shrink-0 text-right tabular-nums text-gray-400">{{ rank }}</span>
             <span
               class="mt-1 size-3 shrink-0 rounded-full"
-              :style="{ background: `hsl(${player.hue} 70% 55%)`, opacity: player.alive ? 1 : 0.35 }"
+              :style="{ background: `hsl(${player.hue} 70% 55%)`, opacity: player.inPlay ? 1 : 0.35 }"
             />
-            <span class="min-w-0 flex-1 break-words" :class="{ 'text-gray-500': !player.alive }">
+            <span
+              class="min-w-0 flex-1 [overflow-wrap:anywhere]"
+              :class="{ 'text-gray-500': !player.inPlay }"
+            >
               {{ world.nameOf(player.slot) }}
               <span v-if="player.who.case === 'botName'" :title="t.amoebae.panel.bot">{{ "🤖" }}</span>
               <span v-if="player.slot === ownSlot" class="text-emerald-300">({{ t.amoebae.panel.you }})</span>
             </span>
-            <span class="shrink-0 tabular-nums text-gray-300">{{ player.mass }}</span>
+            <span class="shrink-0 tabular-nums text-gray-300">{{ player.score }}</span>
           </button>
         </li>
       </ol>

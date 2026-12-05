@@ -1,7 +1,9 @@
 use mg_protocol::proto;
+use prost::bytes::BytesMut;
 
 use super::member_role::MemberRole;
 use super::presence::Presence;
+use super::snapshot;
 
 /// A session in the world: a player or a spectator.
 #[derive(Debug)]
@@ -11,8 +13,10 @@ pub(super) struct Member {
     pub(super) presence: Presence,
     /// Refilled every tick: its arrays keep their capacity, so building a snapshot does not
     /// allocate.
-    pub(super) snapshot: proto::AmoebaeSnapshot,
-    pub(super) encoded: Vec<u8>,
+    pub(super) frame: proto::WorldFrame,
+    /// Each frame is split off this buffer; once sent and dropped, its memory comes back here
+    /// (`snapshot::encode_frame`).
+    pub(super) encoded: BytesMut,
 }
 
 impl Member {
@@ -21,8 +25,13 @@ impl Member {
             identity,
             role,
             presence,
-            snapshot: proto::AmoebaeSnapshot::default(),
-            encoded: Vec::new(),
+            frame: proto::WorldFrame {
+                tick: 0,
+                game: Some(proto::world_frame::Game::Amoebae(
+                    proto::AmoebaeSnapshot::default(),
+                )),
+            },
+            encoded: BytesMut::with_capacity(snapshot::FRAME_BUFFER_BYTES),
         }
     }
 }

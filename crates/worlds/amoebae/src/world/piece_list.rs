@@ -29,6 +29,21 @@ impl PieceList {
         }
     }
 
+    pub(crate) fn is_full(&self) -> bool {
+        self.len() >= MAX_PIECES
+    }
+
+    /// Keeps the entries `keep` says yes to, in order.
+    pub(crate) fn retain(&mut self, keep: impl Fn(usize) -> bool) {
+        let mut kept = PieceList::EMPTY;
+        for index in self.iter() {
+            if keep(index) {
+                kept.push(index);
+            }
+        }
+        *self = kept;
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = usize> + '_ {
         self.cells
             .iter()

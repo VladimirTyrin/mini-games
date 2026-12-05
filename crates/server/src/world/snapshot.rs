@@ -1,8 +1,24 @@
 use mg_amoebae::{Life, PlayerSlot, ViewArea, World};
 use mg_protocol::proto;
+use prost::Message as _;
+use prost::bytes::{Bytes, BytesMut};
 
 /// Wider than this, food would be a pixel or two on any screen: the snapshot leaves it out.
 const FOOD_HIDDEN_ABOVE_HALF_SIDE: f32 = 3000.0;
+
+/// A member's frame buffer to begin with: most snapshots fit, and one that does not grows it.
+pub(super) const FRAME_BUFFER_BYTES: usize = 16 * 1024;
+
+/// Encodes `snapshot` into `buffer` and splits the frame off. The frame shares the buffer's
+/// memory; when the connection has sent it and let it go, `reserve` takes that memory back, so in
+/// steady state no frame allocates. Only a frame still queued (a slow connection) makes the next
+/// one allocate anew.
+pub(super) fn encode_frame(frame: &proto::WorldFrame, buffer: &mut BytesMut) -> Option<Bytes> {
+    buffer.clear();
+    buffer.reserve(frame.encoded_len());
+    frame.encode(buffer).ok()?;
+    Some(buffer.split().freeze())
+}
 
 fn units(value: f32) -> u32 {
     // `as` saturates: negative and NaN become 0.
@@ -17,7 +33,6 @@ pub(super) fn fill(
     own: Option<PlayerSlot>,
     snapshot: &mut proto::AmoebaeSnapshot,
 ) {
-    snapshot.tick = world.tick().0;
     snapshot.view_center_x = units(area.center.x);
     snapshot.view_center_y = units(area.center.y);
     snapshot.view_half_side = units(area.half_side);

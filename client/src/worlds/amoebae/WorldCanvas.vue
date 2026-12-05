@@ -40,7 +40,7 @@ let ejectPressed = false;
 /** Pointers down, for dragging and pinching the free camera. */
 const touches = new Map<number, { x: number; y: number }>();
 
-const mapSide = () => world.joined?.mapSide || DEFAULT_MAP_SIDE;
+const mapSide = () => world.rules?.mapSide || DEFAULT_MAP_SIDE;
 
 function resize(): void {
   const element = canvas.value;
@@ -114,8 +114,8 @@ function draw(now: number): void {
     height,
     time: now / 1000,
     mapSide: mapSide(),
-    foodRadius: world.joined?.foodRadius || 9,
-    ejectedRadius: world.joined?.ejectedRadius || 35,
+    foodRadius: world.rules?.foodRadius || 9,
+    ejectedRadius: world.rules?.ejectedRadius || 35,
     hueOf: (slot) => world.bySlot.get(slot)?.hue,
     nameOf: (slot) => world.nameOf(slot),
   });
@@ -175,6 +175,9 @@ function onPointerMove(event: PointerEvent): void {
 
 function onPointerUp(event: PointerEvent): void {
   touches.delete(event.pointerId);
+  // The finger is gone: the pieces swim on to the last target instead of chasing the screen
+  // point it left as the camera moves. A mouse keeps steering by hovering.
+  if (event.pointerType !== "mouse") pointer = null;
 }
 
 function onWheel(event: WheelEvent): void {

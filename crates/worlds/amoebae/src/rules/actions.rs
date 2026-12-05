@@ -26,7 +26,7 @@ impl World {
             if eject {
                 player.next_eject = now + EJECT_INTERVAL_TICKS;
             }
-            let target = player.target;
+            let target = player.steering.target();
             if split {
                 self.split(slot, target);
             }
@@ -36,7 +36,7 @@ impl World {
         }
     }
 
-    fn split(&mut self, slot: PlayerSlot, target: WorldPoint) {
+    fn split(&mut self, slot: PlayerSlot, target: Option<WorldPoint>) {
         let Some(list) = self.pieces.get(slot.index()).copied() else {
             return;
         };
@@ -56,14 +56,14 @@ impl World {
             let merge_at = now + merge_delay(half);
             cell.mass = half;
             cell.merge_at = merge_at;
-            let direction = (target - cell.position).normalized_or(WorldPoint::new(1.0, 0.0));
+            let direction = aim(target, cell.position);
             let position = cell.position;
             self.push_cell(slot, position, direction * SPLIT_SPEED, half, merge_at);
             pieces += 1;
         }
     }
 
-    fn eject(&mut self, slot: PlayerSlot, target: WorldPoint) {
+    fn eject(&mut self, slot: PlayerSlot, target: Option<WorldPoint>) {
         let Some(list) = self.pieces.get(slot.index()).copied() else {
             return;
         };
@@ -80,7 +80,7 @@ impl World {
                 continue;
             }
             cell.mass = cell.mass - Mass::new(EJECT_COST);
-            let toward = (target - cell.position).normalized_or(WorldPoint::new(1.0, 0.0));
+            let toward = aim(target, cell.position);
             let angle = toward.y.atan2(toward.x) + spread;
             let direction = WorldPoint::from_angle(angle);
             let start =
@@ -93,4 +93,10 @@ impl World {
             });
         }
     }
+}
+
+/// The way from a piece to the target, or to the right when nobody steers.
+fn aim(target: Option<WorldPoint>, from: WorldPoint) -> WorldPoint {
+    let right = WorldPoint::new(1.0, 0.0);
+    target.map_or(right, |target| (target - from).normalized_or(right))
 }

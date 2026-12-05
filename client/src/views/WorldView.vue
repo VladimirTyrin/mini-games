@@ -149,7 +149,9 @@ onBeforeUnmount(() => void world.leave());
         class="pointer-events-auto mx-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl bg-gray-950/70 p-2 ring-1 ring-white/10"
         data-testid="world-spectating"
       >
-        <span class="px-2 text-sm">{{ watchingText }}</span>
+        <span class="min-w-0 max-w-full px-2 text-center text-sm [overflow-wrap:anywhere]">{{
+          watchingText
+        }}</span>
         <button
           type="button"
           class="h-11 rounded-xl bg-gray-800 px-3 text-sm hover:bg-gray-700"
@@ -198,7 +200,8 @@ onBeforeUnmount(() => void world.leave());
         <p class="tabular-nums text-gray-300">{{ t.amoebae.best(world.best) }}</p>
         <button
           type="button"
-          class="h-12 w-full rounded-xl bg-emerald-600 font-semibold hover:bg-emerald-500"
+          class="h-12 w-full rounded-xl bg-emerald-600 font-semibold hover:bg-emerald-500 disabled:opacity-60"
+          :disabled="world.respawning"
           data-testid="world-respawn"
           @click="world.respawn()"
         >
@@ -210,6 +213,14 @@ onBeforeUnmount(() => void world.leave());
           @click="world.join(WorldRole.SPECTATOR)"
         >
           {{ t.amoebae.died.watch }}
+        </button>
+        <button
+          type="button"
+          class="h-11 w-full rounded-xl hover:bg-white/5"
+          data-testid="world-died-leave"
+          @click="leaveWorld"
+        >
+          {{ t.amoebae.died.leave }}
         </button>
       </div>
     </div>
@@ -229,8 +240,8 @@ onBeforeUnmount(() => void world.leave());
           </div>
         </div>
         <p class="text-gray-300">{{ t.amoebae.intro }}</p>
-        <p v-if="world.summary && connection.isSignedIn" class="text-sm text-emerald-300">
-          {{ t.amoebae.playing(world.summary.people) }}
+        <p v-if="world.population && connection.isSignedIn" class="text-sm text-emerald-300">
+          {{ t.amoebae.playing(world.population.people) }}
         </p>
         <div v-if="connection.isSignedIn" class="grid grid-cols-2 gap-3">
           <button

@@ -90,8 +90,8 @@ const ICONS = {
           <span class="min-w-0">
             <span class="block font-semibold leading-tight">{{ t.amoebae.title }}</span>
             <span class="hidden text-sm text-gray-400 sm:block">{{ t.amoebae.tagline }}</span>
-            <span v-if="world.summary" class="block text-xs text-emerald-300">
-              {{ t.amoebae.playing(world.summary.people) }}
+            <span v-if="world.population" class="block text-xs text-emerald-300">
+              {{ t.amoebae.playing(world.population.people) }}
             </span>
           </span>
         </button>

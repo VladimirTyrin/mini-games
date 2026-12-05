@@ -13,7 +13,10 @@ pub const TARGET_POPULATION: usize = 20;
 pub const MAX_PLAYERS: usize = MAX_PEOPLE + TARGET_POPULATION;
 
 pub const MAX_PIECES: usize = 16;
-pub(crate) const MAX_CELLS: usize = MAX_PLAYERS * MAX_PIECES;
+pub(crate) const MAX_LIVE_CELLS: usize = MAX_PLAYERS * MAX_PIECES;
+/// Cells eaten, merged or left behind stay in storage until the tick ends, and they were live
+/// cells a moment before: twice the live limit always has room, so adding a cell never fails.
+pub(crate) const CELL_CAPACITY: usize = 2 * MAX_LIVE_CELLS;
 
 pub const RADIUS_PER_SQRT_MASS: f32 = 10.0;
 pub(crate) const START_MASS: f32 = 10.0;

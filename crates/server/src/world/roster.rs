@@ -24,8 +24,8 @@ pub(super) fn roster<'a>(
                 slot: standing.slot.index() as u32,
                 who: Some(who),
                 hue: u32::from(info.hue.degrees()),
-                mass: standing.mass.get().round() as u32,
-                alive: info.life.is_alive(),
+                score: standing.mass.get().round() as u32,
+                in_play: info.life.is_alive(),
             })
         })
         .collect();

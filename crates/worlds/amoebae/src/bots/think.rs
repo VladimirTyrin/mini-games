@@ -51,7 +51,7 @@ impl World {
             if !player.life.is_alive() {
                 continue;
             }
-            self.think(slot, mind.character, player.view, player.target);
+            self.think(slot, mind.character, player.view, player.steering.target());
         }
     }
 
@@ -60,7 +60,7 @@ impl World {
         slot: PlayerSlot,
         character: Character,
         view: ViewArea,
-        old_target: WorldPoint,
+        old_target: Option<WorldPoint>,
     ) {
         let Some(main) = self.main_piece(slot) else {
             return;
@@ -151,7 +151,7 @@ impl World {
             self.set_target(slot, food);
             return;
         }
-        if old_target.distance(main.position) < main_radius * 2.0 {
+        if old_target.is_none_or(|target| target.distance(main.position) < main_radius * 2.0) {
             let wander = self.random_point(WALL_MARGIN);
             self.set_target(slot, wander);
         }

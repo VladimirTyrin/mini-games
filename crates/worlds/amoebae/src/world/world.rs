@@ -3,11 +3,12 @@ use mg_core::CoreRng;
 use crate::grid::PointGrid;
 use crate::model::{CellId, Hue, Mass, PlayerSlot, Tick, WorldPoint};
 use crate::tuning::{
-    FOOD_TARGET, MAX_CELLS, MAX_EJECTED, MAX_PEOPLE, MAX_PLAYERS, MAX_VIRUSES, TARGET_POPULATION,
+    CELL_CAPACITY, FOOD_TARGET, MAX_EJECTED, MAX_PEOPLE, MAX_PLAYERS, MAX_VIRUSES,
+    TARGET_POPULATION,
 };
 use crate::world::{
     Cell, CellFate, Ejected, Food, Life, PieceList, Player, PlayerInfo, PlayerKind, PlayerKindInfo,
-    RespawnRefusal, Targets, Virus, WorldEvent, WorldFull,
+    RespawnRefusal, Steering, Targets, Virus, WorldEvent, WorldFull,
 };
 
 /// The whole world. Every collection is allocated to its limit up front.
@@ -43,12 +44,12 @@ impl World {
             rng: CoreRng::new(seed),
             targets,
             players: vec![None; MAX_PLAYERS],
-            cells: Vec::with_capacity(MAX_CELLS),
+            cells: Vec::with_capacity(CELL_CAPACITY),
             food: Vec::with_capacity(FOOD_TARGET),
             ejected: Vec::with_capacity(MAX_EJECTED),
             viruses: Vec::with_capacity(MAX_VIRUSES),
             pieces: vec![PieceList::EMPTY; MAX_PLAYERS],
-            cell_grid: PointGrid::with_capacity(MAX_CELLS),
+            cell_grid: PointGrid::with_capacity(CELL_CAPACITY),
             food_grid: PointGrid::with_capacity(FOOD_TARGET),
             ejected_grid: PointGrid::with_capacity(MAX_EJECTED),
             largest_radius: 0.0,
@@ -77,6 +78,8 @@ impl World {
         self.rebuild_piece_lists();
         self.apply_actions();
         self.move_everything();
+        self.ejected_grid
+            .rebuild(&self.ejected, Ejected::live_position);
         self.separate_and_merge_pieces();
         self.refresh_cell_grid();
         self.eat_food();
@@ -117,7 +120,15 @@ impl World {
     /// The point the player's pieces swim to; the latest one wins.
     pub fn set_target(&mut self, slot: PlayerSlot, target: WorldPoint) {
         if let Some(player) = self.player_mut(slot) {
-            player.target = target;
+            player.steering = Steering::Toward(target);
+        }
+    }
+
+    /// Nobody steers the player's pieces until the next target (a person who lost the
+    /// connection): they stop where they are instead of swimming on or gathering.
+    pub fn stop_steering(&mut self, slot: PlayerSlot) {
+        if let Some(player) = self.player_mut(slot) {
+            player.steering = Steering::Idle;
         }
     }
 
@@ -216,8 +227,8 @@ impl World {
         id
     }
 
-    /// Adds a cell and records it among its owner's pieces. Callers check the piece limit, which
-    /// keeps the cells within their capacity.
+    /// Adds a cell and records it among its owner's pieces. Callers keep to the piece limit, so
+    /// the storage (`CELL_CAPACITY`) always has room; the guard only keeps it from growing.
     pub(crate) fn push_cell(
         &mut self,
         owner: PlayerSlot,
@@ -226,7 +237,7 @@ impl World {
         mass: Mass,
         merge_at: Tick,
     ) {
-        if self.cells.len() >= MAX_CELLS {
+        if self.cells.len() >= CELL_CAPACITY {
             return;
         }
         let id = self.next_cell_id();
@@ -240,7 +251,13 @@ impl World {
             fate: CellFate::Alive,
         });
         let index = self.cells.len() - 1;
+        let cells = &self.cells;
         if let Some(list) = self.pieces.get_mut(owner.index()) {
+            // Pieces eaten or merged this tick still hold entries; drop them to make room, or a
+            // full list would silently lose the new piece (and the next one would go past 16).
+            if list.is_full() {
+                list.retain(|entry| cells.get(entry).is_some_and(Cell::is_alive));
+            }
             list.push(index);
         }
     }
@@ -332,10 +349,10 @@ impl World {
             };
             if player.life.is_alive() && !has_pieces {
                 player.life = Life::Dead { since: self.tick };
-                if let Some(Some(eaten_by)) = eaters.get(index) {
-                    self.events.push(WorldEvent::Died {
+                if let Some(Some(eater)) = eaters.get(index) {
+                    self.events.push(WorldEvent::Eaten {
                         victim: slot,
-                        eaten_by: *eaten_by,
+                        eater: *eater,
                     });
                 }
             }

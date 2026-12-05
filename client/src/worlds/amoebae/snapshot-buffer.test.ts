@@ -5,9 +5,13 @@ import { AmoebaeSnapshotSchema } from "@/proto/minigames/v2/amoebae_pb";
 
 import { RENDER_DELAY_TICKS, SnapshotBuffer, blend } from "./snapshot-buffer";
 
+const ticked = (tick: number, cells: { id: number; x: number }[]) => ({
+  tick: BigInt(tick),
+  snapshot: snapshot(tick, cells),
+});
+
 function snapshot(tick: number, cells: { id: number; x: number }[]) {
   return create(AmoebaeSnapshotSchema, {
-    tick: BigInt(tick),
     viewCenterX: 100 * tick,
     viewCenterY: 0,
     viewHalfSide: 1000,
@@ -47,7 +51,7 @@ describe("SnapshotBuffer", () => {
     const buffer = new SnapshotBuffer(TICK_MS);
     // Tick n arrives at 40n ms, except tick 3, which came 30 ms late.
     for (const tick of [1, 2, 3, 4, 5]) {
-      buffer.push(snapshot(tick, [{ id: 1, x: tick * 10 }]), tick * TICK_MS + (tick === 3 ? 30 : 0));
+      buffer.push(ticked(tick, [{ id: 1, x: tick * 10 }]), tick * TICK_MS + (tick === 3 ? 30 : 0));
     }
     expect(buffer.renderTick(5 * TICK_MS)).toBeCloseTo(5 - RENDER_DELAY_TICKS);
     const frame = buffer.frameAt(5 * TICK_MS);
@@ -57,10 +61,10 @@ describe("SnapshotBuffer", () => {
 
   it("ignores an old snapshot and starts over after a server restart", () => {
     const buffer = new SnapshotBuffer(TICK_MS);
-    buffer.push(snapshot(100, []), 0);
-    buffer.push(snapshot(99, []), 10);
+    buffer.push(ticked(100, []), 0);
+    buffer.push(ticked(99, []), 10);
     expect(buffer.newest?.tick).toBe(100n);
-    buffer.push(snapshot(1, []), 20);
+    buffer.push(ticked(1, []), 20);
     expect(buffer.newest?.tick).toBe(1n);
   });
 });

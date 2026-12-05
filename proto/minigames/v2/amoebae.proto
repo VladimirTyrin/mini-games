@@ -2,18 +2,38 @@ syntax = "proto3";
 
 package minigames.v2;
 
-// One tick of the world as one viewer sees it, sent as a binary WebSocket frame (the only binary
-// frames the server sends) every tick. Coordinates and radii are whole world units. Each kind of
-// object is a set of parallel packed arrays rather than repeated messages: the most compact
-// encoding, and the server refills the same arrays every tick without allocating.
+// Amoebae's own messages, carried by the world messages of world.proto. Coordinates and radii are
+// whole world units.
+
+// Where the player's pieces swim; `split` and `eject` are presses, acted on at the next tick.
+message AmoebaeInput {
+  sint32 target_x = 1;
+  sint32 target_y = 2;
+  bool split = 3;
+  bool eject = 4;
+}
+
+message AmoebaeRules {
+  uint32 map_side = 1;
+  uint32 food_radius = 2;
+  uint32 ejected_radius = 3;
+}
+
+// Out of play: the player's last piece was eaten (only another player kills).
+message AmoebaeOut {
+  uint32 eater_slot = 1;
+}
+
+// What one viewer sees in a tick. Each kind of object is a set of parallel packed arrays rather
+// than repeated messages: the most compact encoding, and the server refills the same arrays
+// every tick without allocating.
 message AmoebaeSnapshot {
-  uint64 tick = 1;
   // The square to fit to the screen's longer side.
-  uint32 view_center_x = 2;
-  uint32 view_center_y = 3;
-  uint32 view_half_side = 4;
+  uint32 view_center_x = 1;
+  uint32 view_center_y = 2;
+  uint32 view_half_side = 3;
   // Players only.
-  AmoebaeSelf own = 5;
+  AmoebaeSelf own = 4;
 
   repeated uint32 cell_ids = 10;
   repeated uint32 cell_owners = 11;

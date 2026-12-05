@@ -286,7 +286,8 @@ impl Connection {
                     return self.reject(request_id, ErrorCode::NotSignedIn, "sign in first");
                 };
                 let payload = match payload {
-                    // World traffic skips the hub: inputs come at the world's tick rate.
+                    // World traffic skips the hub: inputs come at the world's tick rate. Joining
+                    // and leaving go through it, in order.
                     ClientPayload::WorldInput(input) => {
                         return self.context.world.send(WorldCommand::Input {
                             session,
@@ -307,12 +308,6 @@ impl Connection {
                             connection: self.id,
                             request_id,
                             camera,
-                        });
-                    }
-                    ClientPayload::LeaveWorld(_) => {
-                        return self.context.world.send(WorldCommand::Leave {
-                            session,
-                            request_id,
                         });
                     }
                     ClientPayload::RequestTestPush(request) => {

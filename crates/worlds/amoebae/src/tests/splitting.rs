@@ -66,3 +66,25 @@ fn pieces_push_apart_until_they_may_merge_then_merge() {
     steps(&mut world, merge_delay(Mass::new(100.0)) as usize);
     assert_eq!(masses(&world, slot), vec![200.0]);
 }
+
+#[test]
+fn pieces_nobody_steers_stay_apart() {
+    let mut world = bare_world();
+    let slot = place(&mut world, WorldPoint::new(3000.0, 3000.0), 400.0);
+    world.set_target(slot, WorldPoint::new(4000.0, 3000.0));
+    world.press_split(slot);
+    world.step();
+    steps(&mut world, 20);
+    world.stop_steering(slot);
+    let apart = |world: &crate::world::World| {
+        let points = positions(world, slot);
+        points[0].distance(points[1])
+    };
+    let before = apart(&world);
+    steps(&mut world, 50);
+    assert!(
+        apart(&world) >= before - 1.0,
+        "they did not gather: {before} -> {}",
+        apart(&world)
+    );
+}

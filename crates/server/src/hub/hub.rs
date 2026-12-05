@@ -23,7 +23,7 @@ use crate::outbound::Outbound;
 use crate::player_id::PlayerId;
 use crate::social::{SocialCommand, SocialHandle};
 use crate::timing::Timing;
-use crate::world::{WorldCommand, WorldHandle, WorldRole};
+use crate::world::{ReplyTo, WorldCommand, WorldHandle, WorldKind, WorldRole};
 
 /// Owns every session and lobby. Runs as one task and handles one command at a time, so lobby
 /// state needs no locks; anything slow (bots, broadcasts of frames, replay validation) runs
@@ -48,7 +48,7 @@ pub(crate) struct Hub {
     /// Waiting to restart for an update (`HubCommand::Drain`): running matches play out, new
     /// ones are refused.
     pub(super) draining: bool,
-    /// The world's latest count of who plays, for sessions signing in.
+    /// Who plays in each world, for the home screen of sessions signing in.
     world_summary: proto::WorldSummary,
 }
 
@@ -135,7 +135,9 @@ impl Hub {
                     let _unanswered = reply.send(self.running_matches());
                 }
                 HubCommand::FlushLobbyList => self.flush_lobby_list(),
-                HubCommand::WorldSummary(summary) => self.world_summary_changed(summary),
+                HubCommand::WorldPopulation(population) => {
+                    self.world_population_changed(population)
+                }
                 HubCommand::Housekeeping => self.housekeeping(),
                 HubCommand::Shutdown => {
                     self.shutdown();
@@ -197,6 +199,12 @@ impl Hub {
                     "signed in from another connection",
                 ));
                 previous.outbound.close();
+                // Its disconnect will be ignored (the session has a new connection), so the
+                // world hears of it now; the new connection joins the world if it wants to.
+                self.world.send(WorldCommand::Detach {
+                    session: id.clone(),
+                    connection: previous.id,
+                });
             }
             if session.who != who {
                 // An account may come back with a new profile name or picture; lobby members
@@ -260,12 +268,9 @@ impl Hub {
             }
             return;
         }
-        self.world.send(WorldCommand::Attach {
-            session: session_id.clone(),
-            connection,
-            outbound: outbound.clone(),
-        });
-        outbound.send(&codec::push(Message::WorldSummary(self.world_summary)));
+        outbound.send(&codec::push(Message::WorldSummary(
+            self.world_summary.clone(),
+        )));
         if let Some(lobby_id) = lobby {
             self.rejoin_lobby(&session_id, &lobby_id, outbound);
         }
@@ -391,7 +396,7 @@ impl Hub {
         self.leave_lobby(session_id);
         self.world.send(WorldCommand::Leave {
             session: session_id.clone(),
-            request_id: 0,
+            reply: None,
         });
         if let Some(session) = self.sessions.remove(session_id) {
             if let Some(account) = session.who.exclusive_account() {
@@ -469,14 +474,27 @@ impl Hub {
             ClientPayload::ReplayControl(control) => {
                 self.replay_control(session, request_id, control)
             }
-            ClientPayload::JoinWorld(join) => self.join_world(session, request_id, join.role),
+            ClientPayload::JoinWorld(join) => self.join_world(session, request_id, join),
+            ClientPayload::LeaveWorld(_) => {
+                let reply =
+                    self.sessions
+                        .get(session)
+                        .and_then(Session::outbound)
+                        .map(|outbound| ReplyTo {
+                            request_id,
+                            outbound: outbound.clone(),
+                        });
+                self.world.send(WorldCommand::Leave {
+                    session: session.clone(),
+                    reply,
+                });
+            }
             // Handled by the connection before the hub sees anything.
             ClientPayload::ServerInfo(_)
             | ClientPayload::Hello(_)
             | ClientPayload::SignOut(_)
             | ClientPayload::Ping(_)
             | ClientPayload::RequestTestPush(_)
-            | ClientPayload::LeaveWorld(_)
             | ClientPayload::WorldInput(_)
             | ClientPayload::Respawn(_)
             | ClientPayload::SetWorldCamera(_) => {}
@@ -496,8 +514,16 @@ impl Hub {
         }
     }
 
-    fn join_world(&mut self, session_id: &SessionId, request_id: u32, role: i32) {
-        let Some(role) = WorldRole::parse(role) else {
+    fn join_world(&mut self, session_id: &SessionId, request_id: u32, join: proto::JoinWorld) {
+        let Some(WorldKind::Amoebae) = WorldKind::parse(join.world) else {
+            return self.reject(
+                session_id,
+                request_id,
+                proto::ErrorCode::InvalidRequest,
+                "unknown world",
+            );
+        };
+        let Some(role) = WorldRole::parse(join.role) else {
             return self.reject(
                 session_id,
                 request_id,
@@ -521,9 +547,18 @@ impl Hub {
         });
     }
 
-    fn world_summary_changed(&mut self, summary: proto::WorldSummary) {
-        self.world_summary = summary;
-        let encoded = codec::encode(&codec::push(Message::WorldSummary(summary)));
+    fn world_population_changed(&mut self, population: proto::WorldPopulation) {
+        let worlds = &mut self.world_summary.worlds;
+        match worlds
+            .iter_mut()
+            .find(|known| known.world == population.world)
+        {
+            Some(known) => *known = population,
+            None => worlds.push(population),
+        }
+        let encoded = codec::encode(&codec::push(Message::WorldSummary(
+            self.world_summary.clone(),
+        )));
         for session in self.sessions.values() {
             if let Some(outbound) = session.outbound() {
                 outbound.send_encoded(encoded.clone());

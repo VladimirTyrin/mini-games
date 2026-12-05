@@ -1,4 +1,4 @@
-use crate::bots::{BotMind, BotName, Character};
+use crate::bots::{BotMind, BotName, BotPlan, Character};
 use crate::model::PlayerSlot;
 use crate::tuning::{BOT_LEAVE_AT_ONCE_MASS, BOT_NAME_COUNT, BOT_RESPAWN_TICKS, MAX_PLAYERS};
 use crate::world::{Life, PlayerKind, World};
@@ -8,22 +8,22 @@ impl World {
     /// until eaten), missing ones come back from the leaving or join anew.
     pub(crate) fn manage_population(&mut self) {
         let wanted = self.bots_wanted();
-        let mut staying = self.bots(false).count();
+        let mut staying = self.bots(BotPlan::Staying).count();
         while staying > wanted {
-            let lightest = self.bots(false).min_by(|a, b| {
+            let lightest = self.bots(BotPlan::Staying).min_by(|a, b| {
                 self.total_mass_of(*a)
                     .get()
                     .total_cmp(&self.total_mass_of(*b).get())
             });
             let Some(slot) = lightest else { break };
-            self.set_leaving(slot, true);
+            self.set_plan(slot, BotPlan::Leaving);
             staying -= 1;
         }
         while staying < wanted {
-            let returning = self.bots(true).next();
+            let returning = self.bots(BotPlan::Leaving).next();
             if let Some(slot) = returning {
-                self.set_leaving(slot, false);
-            } else if !self.add_bot() {
+                self.set_plan(slot, BotPlan::Staying);
+            } else if self.add_bot().is_none() {
                 break;
             }
             staying += 1;
@@ -39,7 +39,7 @@ impl World {
                 continue;
             };
             let small = self.total_mass_of(slot).get() < BOT_LEAVE_AT_ONCE_MASS;
-            if mind.leaving && (small || !player.life.is_alive()) {
+            if mind.plan == BotPlan::Leaving && (small || !player.life.is_alive()) {
                 self.remove_player(slot);
             }
         }
@@ -54,7 +54,7 @@ impl World {
                 continue;
             };
             if let (PlayerKind::Bot(mind), Life::Dead { since }) = (player.kind, player.life)
-                && !mind.leaving
+                && mind.plan == BotPlan::Staying
                 && self.tick >= since + BOT_RESPAWN_TICKS
             {
                 self.spawn_player(slot);
@@ -62,28 +62,28 @@ impl World {
         }
     }
 
-    fn bots(&self, leaving: bool) -> impl Iterator<Item = PlayerSlot> + '_ {
+    fn bots(&self, plan: BotPlan) -> impl Iterator<Item = PlayerSlot> + '_ {
         self.players
             .iter()
             .enumerate()
             .filter_map(move |(index, player)| match player {
                 Some(player) => match &player.kind {
-                    PlayerKind::Bot(mind) if mind.leaving == leaving => PlayerSlot::new(index),
+                    PlayerKind::Bot(mind) if mind.plan == plan => PlayerSlot::new(index),
                     _ => None,
                 },
                 None => None,
             })
     }
 
-    fn set_leaving(&mut self, slot: PlayerSlot, leaving: bool) {
+    fn set_plan(&mut self, slot: PlayerSlot, plan: BotPlan) {
         if let Some(player) = self.player_mut(slot)
             && let PlayerKind::Bot(mind) = &mut player.kind
         {
-            mind.leaving = leaving;
+            mind.plan = plan;
         }
     }
 
-    fn add_bot(&mut self) -> bool {
+    fn add_bot(&mut self) -> Option<PlayerSlot> {
         let mut taken = [false; BOT_NAME_COUNT as usize];
         for player in self.players.iter().flatten() {
             if let PlayerKind::Bot(mind) = player.kind
@@ -101,7 +101,7 @@ impl World {
             .nth(pick)
             .and_then(|(index, _)| BotName::new(index as u8))
             .or_else(|| BotName::new(self.rng.below(u32::from(BOT_NAME_COUNT)) as u8));
-        let Some(name) = name else { return false };
+        let name = name?;
         let character = if self.rng.chance(1, 2) {
             Character::Aggressive
         } else {
@@ -110,14 +110,10 @@ impl World {
         let mind = BotMind {
             character,
             name,
-            leaving: false,
+            plan: BotPlan::Staying,
         };
-        match self.add_player(PlayerKind::Bot(mind)) {
-            Some(slot) => {
-                self.spawn_player(slot);
-                true
-            }
-            None => false,
-        }
+        let slot = self.add_player(PlayerKind::Bot(mind))?;
+        self.spawn_player(slot);
+        Some(slot)
     }
 }

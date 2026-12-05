@@ -53,7 +53,9 @@ Every number lives in `crates/worlds/amoebae/src/tuning.rs`, to be tuned by play
   (`t.amoebae.botNames`); the world sends no words.
 - An empty world keeps living with its bots.
 - A player who loses the connection keeps the cell, standing still, for `world_away_grace`
-  (10 s); a resume within it takes the same cell back.
+  (10 s). The client asks to join again after it reconnects, which takes the same cell back; a
+  resume alone does not (a reloaded page may not want the world), so the cell goes when the grace
+  runs out.
 - A restart of the server resets the world. Nothing about it is stored.
 
 ## Simulation crate (`crates/worlds/amoebae`, `mg-amoebae`)
@@ -84,31 +86,43 @@ each tick synchronous work. It is not a thread of its own: it costs a few per ce
 and a `std::thread` would not follow the tests' paused tokio clock. If ticks ever jitter in
 production it can move to a runtime of its own.
 
-- `JoinWorld` (player or spectator, or a switch between them) goes through the hub, which adds
-  the session's identity and outbound queue. `WorldInput`, `Respawn`, `SetWorldCamera` and
-  `LeaveWorld` go from the connection straight to the world: inputs arrive at the tick rate. The
-  world checks that each comes from the member's current connection.
-- The hub tells the world about disconnects (`Detach`), resumes (`Attach`) and ended sessions
-  (`Leave`) of every session; the world ignores those it does not know.
-- Each tick every member gets an `AmoebaeSnapshot` of its area: a player's view, the view of the
+- `JoinWorld` (player or spectator, or a switch between them; a spectator starts following the
+  leader) and `LeaveWorld` go through the hub, which adds the session's identity and outbound
+  queue, so a leave sent right after a join is handled after it and answered after it.
+  `WorldInput`, `Respawn` and `SetWorldCamera` go from the connection straight to the world:
+  inputs arrive at the tick rate. The world checks that each comes from the member's current
+  connection.
+- The hub tells the world about disconnects (`Detach`) and ended sessions (`Leave`) of every
+  session; the world ignores those it does not know.
+- Each tick every member gets a `WorldFrame` holding an `AmoebaeSnapshot` of its area: a player's view, the view of the
   player a spectator follows (the leader by default), or a spectator's free camera (any square up
   to the whole map with a margin). The area is the view grown by 15 % so nothing pops in at the
   screen's edge. Wider than 3000 units, food is left out (it would be a pixel or two).
 - The roster (`WorldRoster`: everyone by mass, with names or bot-name indices, colours and the
   spectator count) goes out once a second and whenever someone joins or leaves. A player whose
-  last piece was eaten gets `WorldDied` with the eater's slot.
-- The world reports `WorldSummary` (how many people play) to the hub at most once a second; the
+  last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
+- The world reports its `WorldPopulation` (how many people play) to the hub at most once a second; the
   hub pushes it to every session and after each sign-in, for the home screen.
 
 ## Protocol
 
-`world.proto` (JSON like the rest) and `amoebae.proto`. Snapshots are the only **binary**
-WebSocket frames the server sends: protobuf with a schema, not a hand-made format. Each kind of
+Two levels, as with matches. `world.proto` has the messages every online world shares (join and
+leave, input, camera, roster, out of play, the frame, the home-screen summary); what belongs to
+Amoebae travels inside them in `oneof game` and lives in `amoebae.proto` (`AmoebaeInput`,
+`AmoebaeRules`, `AmoebaeOut`, `AmoebaeSnapshot`), the way `GameSettings` and `GameCommand` carry
+each game in a match. `JoinWorld` and `WorldSummary` name the world (`WorldKind`).
+
+World frames are the only **binary** WebSocket frames the server sends: protobuf with a schema,
+not a hand-made format. Each kind of
 object is a set of parallel packed arrays (`cell_ids`, `cell_x`, ...) in whole world units: the
 most compact encoding, and the server refills the same prost structs per member each tick, so
-building a snapshot allocates nothing once its arrays have grown (`snapshot_tests.rs`); sending
-it costs one copy into the outbound queue. A custom native format only if measurements ever
-demand it.
+building a snapshot allocates nothing once its arrays have grown. Each frame is split off the
+member's own `BytesMut` and shares its memory; once the connection has sent the frame and let it
+go, the buffer takes the memory back, so in steady state sending allocates nothing either (only a
+frame still queued for a slow connection makes the next one allocate). `snapshot_tests.rs`
+checks both. What still allocates on the network path: incoming frames and their JSON (inside
+axum's WebSocket, at most the input rate), and the roster once a second. A custom native format
+only if measurements ever demand it.
 
 ## Client
 

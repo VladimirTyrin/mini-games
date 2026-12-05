@@ -1,12 +1,12 @@
-use crate::model::{Hue, Tick, WorldPoint};
+use crate::model::{Hue, Tick};
 use crate::view::ViewArea;
-use crate::world::{Life, PlayerKind};
+use crate::world::{Life, PlayerKind, Steering};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Player {
     pub(crate) kind: PlayerKind,
     pub(crate) hue: Hue,
-    pub(crate) target: WorldPoint,
+    pub(crate) steering: Steering,
     pub(crate) split_pressed: bool,
     pub(crate) eject_pressed: bool,
     pub(crate) next_eject: Tick,
@@ -20,7 +20,7 @@ impl Player {
         Self {
             kind,
             hue,
-            target: WorldPoint::ZERO,
+            steering: Steering::Idle,
             split_pressed: false,
             eject_pressed: false,
             next_eject: now,

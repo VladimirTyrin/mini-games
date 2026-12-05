@@ -10,7 +10,10 @@ use mg_protocol::proto::server_message::Message as Reply;
 use support::{TestServer, expect_error, expect_ok, quick_timing};
 
 fn join(role: proto::WorldRole) -> Request {
-    Request::JoinWorld(proto::JoinWorld { role: role as i32 })
+    Request::JoinWorld(proto::JoinWorld {
+        world: proto::WorldKind::Amoebae as i32,
+        role: role as i32,
+    })
 }
 
 fn joined(reply: Reply) -> proto::WorldJoined {
@@ -50,7 +53,11 @@ async fn a_player_joins_sees_the_world_and_steers() {
     let mut ada = server.guest("Ada").await.client;
     let welcome = joined(ada.request(join(proto::WorldRole::Player)).await);
     assert_eq!(welcome.role, proto::WorldRole::Player as i32);
-    assert_eq!(welcome.map_side, 6000);
+    assert_eq!(welcome.world, proto::WorldKind::Amoebae as i32);
+    let Some(proto::world_joined::Game::Amoebae(rules)) = welcome.game else {
+        panic!("Amoebae rules");
+    };
+    assert_eq!(rules.map_side, 6000);
     let slot = welcome.slot.expect("a player has a slot");
 
     let listed = ada.expect(roster).await;
@@ -70,10 +77,13 @@ async fn a_player_joins_sees_the_world_and_steers() {
     let start_x = own_cell_x(&first, slot).expect("its own cell is in view");
 
     ada.send(Request::WorldInput(proto::WorldInput {
-        target_x: 6000,
-        target_y: first.cell_y[first.cell_owners.iter().position(|&o| o == slot).unwrap()] as i32,
-        split: false,
-        eject: false,
+        game: Some(proto::world_input::Game::Amoebae(proto::AmoebaeInput {
+            target_x: 6000,
+            target_y: first.cell_y[first.cell_owners.iter().position(|&o| o == slot).unwrap()]
+                as i32,
+            split: false,
+            eject: false,
+        })),
     }))
     .await;
     let mut moved = false;
@@ -138,7 +148,12 @@ async fn others_see_who_plays_and_a_leaver_is_gone_from_the_roster() {
 
     let summary = bob
         .expect(|message| match &message.message {
-            Some(Reply::WorldSummary(summary)) if summary.people == 1 => Some(*summary),
+            Some(Reply::WorldSummary(summary)) => summary
+                .worlds
+                .iter()
+                .find(|population| population.world == proto::WorldKind::Amoebae as i32)
+                .filter(|population| population.people == 1)
+                .copied(),
             _ => None,
         })
         .await;
@@ -165,14 +180,10 @@ async fn a_resume_takes_the_same_cell_back_and_a_long_absence_gives_it_up() {
     let slot = joined(ada.request(join(proto::WorldRole::Player)).await).slot;
     drop(ada);
 
+    // The client asks to be in the world again after a resume; the cell is still there.
     let mut again = server.client().await;
     again.hello_guest("Ada", &token).await.expect("resumed");
-    let rejoined = again
-        .expect(|message| match &message.message {
-            Some(Reply::WorldJoined(joined)) => Some(*joined),
-            _ => None,
-        })
-        .await;
+    let rejoined = joined(again.request(join(proto::WorldRole::Player)).await);
     assert_eq!(rejoined.slot, slot, "the same cell");
     drop(again);
 
@@ -180,6 +191,60 @@ async fn a_resume_takes_the_same_cell_back_and_a_long_absence_gives_it_up() {
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
     bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
         .await;
+}
+
+#[tokio::test]
+async fn a_resume_alone_does_not_bring_a_session_back_into_the_world() {
+    // A reloaded page resumes the session but may not want the world: without a new JoinWorld
+    // the cell goes when the grace runs out, and no snapshots reach the page meanwhile.
+    let server = TestServer::start_with(|config| {
+        config.timing = quick_timing();
+        config.timing.world_away_grace = Duration::from_millis(300);
+    })
+    .await;
+    let signed_in = server.guest("Ada").await;
+    let token = signed_in.welcome.resume_token.clone();
+    let mut ada = signed_in.client;
+    joined(ada.request(join(proto::WorldRole::Player)).await);
+    drop(ada);
+
+    let mut reloaded = server.client().await;
+    reloaded.hello_guest("Ada", &token).await.expect("resumed");
+    let mut bob = server.guest("Bob").await.client;
+    joined(bob.request(join(proto::WorldRole::Spectator)).await);
+    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
+        .await;
+    // Joining now gets a new cell rather than the old one's snapshots having kept coming.
+    let fresh = joined(reloaded.request(join(proto::WorldRole::Player)).await);
+    assert!(fresh.slot.is_some());
+}
+
+#[tokio::test]
+async fn leaving_right_after_joining_leaves() {
+    let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
+    let mut ada = server.guest("Ada").await.client;
+    let join_id = ada.send(join(proto::WorldRole::Player)).await;
+    let leave_id = ada.send(Request::LeaveWorld(proto::LeaveWorld {})).await;
+    joined(ada.reply_to(join_id).await);
+    expect_ok(ada.reply_to(leave_id).await);
+
+    let mut bob = server.guest("Bob").await.client;
+    joined(bob.request(join(proto::WorldRole::Spectator)).await);
+    let listed = bob.expect(roster).await;
+    assert_eq!(person_named(&listed, "Ada"), None);
+}
+
+#[tokio::test]
+async fn an_unknown_world_is_refused() {
+    let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
+    let mut ada = server.guest("Ada").await.client;
+    let reply = ada
+        .request(Request::JoinWorld(proto::JoinWorld {
+            world: proto::WorldKind::Unspecified as i32,
+            role: proto::WorldRole::Player as i32,
+        }))
+        .await;
+    expect_error(reply, proto::ErrorCode::InvalidRequest);
 }
 
 #[tokio::test]

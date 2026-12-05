@@ -15,6 +15,12 @@ export interface DrawnCell {
   radius: number;
 }
 
+/** A snapshot and the world tick it shows. */
+export interface TickedSnapshot {
+  tick: bigint;
+  snapshot: AmoebaeSnapshot;
+}
+
 /** One moment of the world as drawn: cells blended between two snapshots, the rest as is. */
 export interface DrawnFrame {
   cells: DrawnCell[];
@@ -31,7 +37,7 @@ export interface DrawnFrame {
  * ones), so network jitter does not shake the picture.
  */
 export class SnapshotBuffer {
-  private frames: AmoebaeSnapshot[] = [];
+  private frames: TickedSnapshot[] = [];
   /** `arrival - tick × tickMs` of recent snapshots; the smallest is the clock's offset. */
   private offsets: number[] = [];
 
@@ -42,20 +48,20 @@ export class SnapshotBuffer {
     this.offsets = [];
   }
 
-  get newest(): AmoebaeSnapshot | undefined {
+  get newest(): TickedSnapshot | undefined {
     return this.frames[this.frames.length - 1];
   }
 
-  push(snapshot: AmoebaeSnapshot, arrivedAt: number): void {
+  push(frame: TickedSnapshot, arrivedAt: number): void {
     const newest = this.newest;
-    if (newest && snapshot.tick <= newest.tick) {
+    if (newest && frame.tick <= newest.tick) {
       // A restarted server counts from zero again: start over.
-      if (snapshot.tick + 25n < newest.tick) this.clear();
+      if (frame.tick + 25n < newest.tick) this.clear();
       else return;
     }
-    this.frames.push(snapshot);
+    this.frames.push(frame);
     if (this.frames.length > KEPT_FRAMES) this.frames.shift();
-    this.offsets.push(arrivedAt - Number(snapshot.tick) * this.tickMs);
+    this.offsets.push(arrivedAt - Number(frame.tick) * this.tickMs);
     if (this.offsets.length > CLOCK_WINDOW) this.offsets.shift();
   }
 
@@ -75,7 +81,7 @@ export class SnapshotBuffer {
     const before = this.frames[Math.max(0, to - 1)] ?? after;
     const span = Number(after.tick - before.tick);
     const alpha = span > 0 ? Math.min(1, Math.max(0, (tick - Number(before.tick)) / span)) : 1;
-    return blend(before, after, alpha);
+    return blend(before.snapshot, after.snapshot, alpha);
   }
 }
 

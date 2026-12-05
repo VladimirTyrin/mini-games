@@ -17,9 +17,14 @@ impl World {
                 continue;
             };
             let radius = cell.radius();
-            let to_target = player.target - cell.position;
-            let distance = to_target.length();
-            if distance > 1.0 {
+            let to_target = player
+                .steering
+                .target()
+                .map(|target| target - cell.position);
+            let distance = to_target.map_or(0.0, WorldPoint::length);
+            if let Some(to_target) = to_target
+                && distance > 1.0
+            {
                 // Slows down as the target comes inside the cell, so it rests under the pointer.
                 let slowdown = (distance / radius.max(1.0)).min(1.0);
                 cell.position +=

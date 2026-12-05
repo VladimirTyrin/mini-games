@@ -23,6 +23,7 @@ export const amoebae = {
     eatenBy: (name: string) => `Eaten by ${name}`,
     respawn: "Play again",
     watch: "Watch instead",
+    leave: "Leave the world",
   },
   panel: {
     title: "Online",

@@ -3,12 +3,14 @@ import { defineStore } from "pinia";
 import { computed, markRaw, ref, shallowRef, watch } from "vue";
 
 import { t } from "@/i18n";
-import { AmoebaeLife, type AmoebaeSelf, AmoebaeSnapshotSchema } from "@/proto/minigames/v2/amoebae_pb";
+import { AmoebaeLife, type AmoebaeRules, type AmoebaeSelf } from "@/proto/minigames/v2/amoebae_pb";
 import {
+  WorldFrameSchema,
   type WorldJoined,
+  WorldKind,
   type WorldPlayer,
+  type WorldPopulation,
   WorldRole,
-  type WorldSummary,
 } from "@/proto/minigames/v2/world_pb";
 import { SnapshotBuffer } from "@/worlds/amoebae/snapshot-buffer";
 
@@ -33,7 +35,8 @@ export const useWorldStore = defineStore("world", () => {
   const joined = shallowRef<WorldJoined | null>(null);
   const roster = shallowRef<WorldPlayer[]>([]);
   const spectators = ref(0);
-  const summary = shallowRef<WorldSummary | null>(null);
+  /** How many play in Amoebae; `null` until the server said. */
+  const population = shallowRef<WorldPopulation | null>(null);
   /** The slot of whoever ate the player, while the death screen shows. */
   const eatenBy = ref<number | null>(null);
   const own = shallowRef<AmoebaeSelf | null>(null);
@@ -44,6 +47,9 @@ export const useWorldStore = defineStore("world", () => {
   const buffer = markRaw(new SnapshotBuffer(DEFAULT_TICK_MS));
 
   const tickMs = computed(() => 1000 / (joined.value?.ticksPerSecond || 25));
+  const rules = computed<AmoebaeRules | null>(() =>
+    joined.value?.game.case === "amoebae" ? joined.value.game.value : null,
+  );
   const isDead = computed(() => phase.value === "player" && own.value?.life === AmoebaeLife.DEAD);
   const isProtected = computed(() => own.value?.life === AmoebaeLife.PROTECTED);
   const bySlot = computed(() => new Map(roster.value.map((player) => [player.slot, player])));
@@ -83,24 +89,27 @@ export const useWorldStore = defineStore("world", () => {
         return;
       }
       detach.push(
-        session.events.on("worldSummary", (next) => (summary.value = next)),
-        session.events.on("worldJoined", (next) => {
-          if (phase.value !== "outside") accept(next);
+        session.events.on("worldSummary", (next) => {
+          population.value = next.worlds.find((world) => world.world === WorldKind.AMOEBAE) ?? null;
         }),
         session.events.on("worldRoster", (next) => {
           roster.value = next.players;
           spectators.value = next.spectators;
         }),
-        session.events.on("worldDied", (died) => (eatenBy.value = died.eatenBySlot)),
+        session.events.on("worldPlayerOut", (out) => {
+          if (out.game.case === "amoebae") eatenBy.value = out.game.value.eaterSlot;
+        }),
         session.events.on("worldSnapshot", (bytes) => {
           if (phase.value === "outside") return;
-          let snapshot;
+          let frame;
           try {
-            snapshot = fromBinary(AmoebaeSnapshotSchema, bytes);
+            frame = fromBinary(WorldFrameSchema, bytes);
           } catch {
             return;
           }
-          buffer.push(snapshot, performance.now());
+          if (frame.game.case !== "amoebae") return;
+          const snapshot = frame.game.value;
+          buffer.push({ tick: frame.tick, snapshot }, performance.now());
           own.value = snapshot.own ?? null;
           if (snapshot.own && snapshot.own.mass > best.value) best.value = snapshot.own.mass;
           if (snapshot.own && snapshot.own.life !== AmoebaeLife.DEAD) eatenBy.value = null;
@@ -121,21 +130,35 @@ export const useWorldStore = defineStore("world", () => {
     { immediate: true },
   );
 
+  /** Bumped by every leave: a join answered after it must not put the player back in. */
+  let membership = 0;
+
   async function join(role: WorldRole): Promise<void> {
     const wasOutside = phase.value === "outside";
     if (wasOutside) phase.value = "joining";
+    const asked = membership;
     try {
-      const reply = await connection.requireSession().request({ case: "joinWorld", value: { role } });
+      const reply = await connection
+        .requireSession()
+        .request({ case: "joinWorld", value: { world: WorldKind.AMOEBAE, role } });
+      if (asked !== membership) return;
       if (reply.case === "worldJoined") accept(reply.value);
     } catch (error) {
-      if (wasOutside) phase.value = "outside";
+      if (asked !== membership) return;
+      // Asking again for the role it had was refused (the world filled while this device was
+      // away, say): back to the world's page rather than a frozen field. A refused switch of
+      // roles keeps the role it has.
+      const current = phase.value === "player" ? WorldRole.PLAYER : WorldRole.SPECTATOR;
+      if (wasOutside || role === current) reset();
       toasts.show(errorMessage(error));
     }
   }
 
   async function leave(): Promise<void> {
     if (phase.value === "outside") return;
+    membership += 1;
     reset();
+    // The server handles it after any join sent before, so a join still on its way is undone.
     await connection.session?.request({ case: "leaveWorld", value: {} }).catch(() => undefined);
   }
 
@@ -143,15 +166,29 @@ export const useWorldStore = defineStore("world", () => {
     if (phase.value !== "player") return;
     connection.session?.send({
       case: "worldInput",
-      value: { targetX: Math.round(targetX), targetY: Math.round(targetY), split, eject },
+      value: {
+        game: {
+          case: "amoebae",
+          value: { targetX: Math.round(targetX), targetY: Math.round(targetY), split, eject },
+        },
+      },
     });
   }
 
+  /** A respawn on its way: the button waits for it instead of asking twice. */
+  const respawning = ref(false);
+
   async function respawn(): Promise<void> {
-    eatenBy.value = null;
-    await connection.session
-      ?.request({ case: "respawn", value: {} })
-      .catch((error) => toasts.show(errorMessage(error)));
+    if (respawning.value) return;
+    respawning.value = true;
+    try {
+      await connection.session?.request({ case: "respawn", value: {} });
+      eatenBy.value = null;
+    } catch (error) {
+      toasts.show(errorMessage(error));
+    } finally {
+      respawning.value = false;
+    }
   }
 
   function follow(next: SpectatorCamera): void {
@@ -188,7 +225,8 @@ export const useWorldStore = defineStore("world", () => {
     joined,
     roster,
     spectators,
-    summary,
+    population,
+    rules,
     eatenBy,
     own,
     best,
@@ -197,6 +235,7 @@ export const useWorldStore = defineStore("world", () => {
     tickMs,
     isDead,
     isProtected,
+    respawning,
     bySlot,
     nameOf,
     join,

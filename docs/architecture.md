@@ -102,7 +102,7 @@ Actors, no shared locks:
   guessed letter). The local worker waits as long. All this unless the match moved on meanwhile (then it thinks again), handles SC2-style pauses (real-time: 60 s budget per seat, drop vote after 20 s, 3 s countdown; turn-based: waits only on the away seat's turn, without a limit, drop vote after 3 min; see protocol.md).
 
 - **World actor** (one task): the Amoebae world. Ticks `mg_amoebae::World` at 25 Hz and sends
-  each member a binary `AmoebaeSnapshot` of its area; joins come through the hub, inputs straight
+  each member a binary `WorldFrame` of its area; joins come through the hub, inputs straight
   from connections. See [amoebae.md](amoebae.md).
 
 - **Social actor** (one task): friends, friend links, push targets and invitations, kept in a

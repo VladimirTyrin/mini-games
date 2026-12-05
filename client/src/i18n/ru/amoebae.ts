@@ -23,6 +23,7 @@ export const amoebae: Messages["amoebae"] = {
     eatenBy: (name: string) => `Съедено: ${name}`,
     respawn: "Играть снова",
     watch: "Лучше посмотреть",
+    leave: "Выйти из мира",
   },
   panel: {
     title: "Онлайн",

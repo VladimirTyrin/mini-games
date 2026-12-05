@@ -2,11 +2,18 @@ syntax = "proto3";
 
 package minigames.v2;
 
+import "minigames/v2/amoebae.proto";
 import "minigames/v2/identity.proto";
 
-// The persistent online world (Amoebae): no lobby, no seats. Everything here travels as JSON
-// like the rest of the protocol, except the world's snapshots, which are binary frames
-// (`AmoebaeSnapshot` in amoebae.proto).
+// Persistent online worlds: no lobby, no seats. Like matches, the messages here are the same for
+// every world, and what belongs to one game travels inside them (`oneof game`), its own messages
+// in its own file (amoebae.proto). Everything is JSON like the rest of the protocol, except
+// `WorldFrame`, which goes as a binary WebSocket frame.
+
+enum WorldKind {
+  WORLD_KIND_UNSPECIFIED = 0;
+  WORLD_KIND_AMOEBAE = 1;
+}
 
 enum WorldRole {
   WORLD_ROLE_UNSPECIFIED = 0;
@@ -15,25 +22,26 @@ enum WorldRole {
   WORLD_ROLE_SPECTATOR = 2;
 }
 
-// Enters the world, or switches role inside it. Answered with `WorldJoined`, or
-// ERROR_CODE_WORLD_FULL.
+// Enters a world, or switches role inside it (a spectator starts following the leader).
+// Answered with `WorldJoined`, or ERROR_CODE_WORLD_FULL. After a reconnect the client sends it
+// again: within the world's grace it gets its place back.
 message JoinWorld {
-  WorldRole role = 1;
+  WorldKind world = 1;
+  WorldRole role = 2;
 }
 
+// Answered with `Ack`, after the answer to any `JoinWorld` sent before it.
 message LeaveWorld {}
 
-// Where the player's cells swim, in world units; the latest wins. `split` and `eject` are
-// presses, acted on at the next tick. Clients send it when something changed, at most at the
-// world's tick rate.
+// What the player does, sent when something changed, at most at the world's tick rate; fire and
+// forget (request id 0).
 message WorldInput {
-  sint32 target_x = 1;
-  sint32 target_y = 2;
-  bool split = 3;
-  bool eject = 4;
+  oneof game {
+    AmoebaeInput amoebae = 1;
+  }
 }
 
-// A dead player asks for a new cell.
+// A player who is out asks to play again.
 message Respawn {}
 
 // Spectators only.
@@ -52,19 +60,20 @@ message FreeCamera {
   uint32 half_side = 3;
 }
 
-// The world's fixed numbers a client draws with, sent with every join or resume.
 message WorldJoined {
-  WorldRole role = 1;
+  WorldKind world = 1;
+  WorldRole role = 2;
   // The player's slot; unset for spectators.
-  optional uint32 slot = 2;
-  uint32 map_side = 3;
+  optional uint32 slot = 3;
   uint32 ticks_per_second = 4;
-  uint32 food_radius = 5;
-  uint32 ejected_radius = 6;
-  uint32 max_people = 7;
+  uint32 max_people = 5;
+  // The game's fixed numbers a client draws with.
+  oneof game {
+    AmoebaeRules amoebae = 10;
+  }
 }
 
-// Everyone in the world, heaviest first: the top and the Online panel. Pushed once a second and
+// Everyone in the world, best first: the top and the Online panel. Pushed once a second and
 // whenever someone joins or leaves.
 message WorldRoster {
   repeated WorldPlayer players = 1;
@@ -75,23 +84,40 @@ message WorldPlayer {
   uint32 slot = 1;
   oneof who {
     Identity person = 2;
-    // Index into the client's list of bot names (the server sends no words).
+    // Index into the client's list of the world's bot names (the server sends no words).
     uint32 bot_name = 3;
   }
-  // Degrees on the colour wheel.
+  // The player's colour, degrees on the colour wheel.
   uint32 hue = 4;
-  uint32 mass = 5;
-  bool alive = 6;
+  // What the world ranks by (Amoebae: total mass).
+  uint32 score = 5;
+  bool in_play = 6;
 }
 
-// To a player whose last piece was eaten.
-message WorldDied {
-  uint32 eaten_by_slot = 1;
+// To a player who just went out of play; `Respawn` brings them back.
+message WorldPlayerOut {
+  oneof game {
+    AmoebaeOut amoebae = 1;
+  }
 }
 
-// How many people play, for the home screen. Pushed to everyone signed in when it changes (at
-// most once a second) and after sign-in.
+// How many play in each world, for the home screen. Pushed to everyone signed in when it changes
+// (at most once a second) and after sign-in.
 message WorldSummary {
-  uint32 people = 1;
-  uint32 spectators = 2;
+  repeated WorldPopulation worlds = 1;
+}
+
+message WorldPopulation {
+  WorldKind world = 1;
+  uint32 people = 2;
+  uint32 spectators = 3;
+}
+
+// One tick of the world as one viewer sees it: the only binary WebSocket frames the server sends,
+// one per tick to every member.
+message WorldFrame {
+  uint64 tick = 1;
+  oneof game {
+    AmoebaeSnapshot amoebae = 10;
+  }
 }

@@ -2,7 +2,7 @@ use crate::model::{Mass, PlayerSlot, Tick, WorldPoint};
 use crate::tuning::{
     FOOD_RADIUS, SPAWN_CANDIDATES, SPAWN_PROTECTION_TICKS, START_MASS, VIRUS_SPAWN_INTERVAL_TICKS,
 };
-use crate::world::{Cell, Food, Life, World};
+use crate::world::{Cell, Food, Life, Steering, World};
 
 impl World {
     /// Gives a dead (or new) player one fresh cell away from bigger cells, under protection.
@@ -17,7 +17,7 @@ impl World {
         player.life = Life::Alive {
             protected_until: now + SPAWN_PROTECTION_TICKS,
         };
-        player.target = position;
+        player.steering = Steering::Toward(position);
         self.push_cell(slot, position, WorldPoint::ZERO, mass, Tick(0));
         self.refresh_view(slot);
     }

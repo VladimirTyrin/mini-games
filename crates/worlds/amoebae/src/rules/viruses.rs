@@ -99,7 +99,8 @@ impl World {
             if virus.removed {
                 continue;
             }
-            let mut shot = None;
+            let mut shots = 0u8;
+            let mut shot_direction = WorldPoint::new(1.0, 0.0);
             let reach = virus.radius() + blob_radius;
             ejected_grid.for_each_near(virus.position, reach, |blob_index| {
                 let Some(blob) = ejected.get_mut(blob_index) else {
@@ -116,17 +117,21 @@ impl World {
                     virus.mass = Mass::new(VIRUS_MASS);
                     let fallback =
                         (virus.position - blob.position).normalized_or(WorldPoint::new(1.0, 0.0));
-                    shot = Some(blob.velocity.normalized_or(fallback));
+                    shot_direction = blob.velocity.normalized_or(fallback);
+                    shots += 1;
                 }
             });
             let position = virus.position;
             let radius = virus.radius();
-            if let Some(direction) = shot
-                && self.viruses.len() < MAX_VIRUSES
-            {
+            for shot in 0..shots {
+                if self.viruses.len() >= MAX_VIRUSES {
+                    break;
+                }
+                // One behind the other, so shots of the same tick do not start on each other.
+                let start = radius * 2.0 * f32::from(shot + 1);
                 self.viruses.push(Virus {
-                    position: (position + direction * (radius * 2.0)).clamped_into_map(radius),
-                    velocity: direction * VIRUS_SHOT_SPEED,
+                    position: (position + shot_direction * start).clamped_into_map(radius),
+                    velocity: shot_direction * VIRUS_SHOT_SPEED,
                     mass: Mass::new(VIRUS_MASS),
                     feeds: 0,
                     removed: false,

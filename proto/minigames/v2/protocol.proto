@@ -12,7 +12,7 @@ import "minigames/v2/social.proto";
 import "minigames/v2/world.proto";
 
 // WebSocket text frames carrying the canonical protobuf JSON mapping of these two messages. The
-// one exception: the world's snapshots go server to client as binary frames (`AmoebaeSnapshot`).
+// one exception: online worlds' frames go server to client as binary frames (`WorldFrame`).
 message ClientMessage {
   // Echoed in the response (or ErrorResponse); 0 for fire-and-forget messages.
   uint32 request_id = 1;
@@ -108,7 +108,7 @@ message ServerMessage {
 
     WorldJoined world_joined = 80;
     WorldRoster world_roster = 81;
-    WorldDied world_died = 82;
+    WorldPlayerOut world_player_out = 82;
     WorldSummary world_summary = 83;
   }
 }

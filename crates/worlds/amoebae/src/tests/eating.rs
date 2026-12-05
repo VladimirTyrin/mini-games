@@ -13,9 +13,9 @@ fn a_cell_eats_a_lighter_one_it_covers_and_the_victim_dies_named_by_its_eater() 
 
     assert_eq!(total(&world, victim), 0.0);
     assert_eq!(total(&world, hunter), 150.0);
-    assert!(world.events().contains(&WorldEvent::Died {
+    assert!(world.events().contains(&WorldEvent::Eaten {
         victim,
-        eaten_by: hunter
+        eater: hunter
     }));
     assert!(!world.status_of(victim).unwrap().life.is_alive());
 }

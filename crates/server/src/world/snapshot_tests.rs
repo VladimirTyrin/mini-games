@@ -1,5 +1,5 @@
-//! Building and encoding a snapshot reuses the member's arrays and buffer: once they have grown
-//! to a view's size, a snapshot of that size allocates nothing.
+//! Building and encoding a snapshot reuses the member's arrays and frame buffer: once they have
+//! grown to a view's size, and the frame before was sent and let go, a snapshot allocates nothing.
 #![allow(unsafe_code)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -8,9 +8,23 @@ use std::cell::Cell;
 use mg_amoebae::tuning::{MAP_SIDE, MAX_PEOPLE};
 use mg_amoebae::{PlayerSlot, World, WorldPoint};
 use mg_protocol::proto;
-use prost::Message as _;
+use prost::bytes::BytesMut;
 
 use super::snapshot;
+
+fn amoebae_frame() -> proto::WorldFrame {
+    proto::WorldFrame {
+        tick: 0,
+        game: Some(proto::world_frame::Game::Amoebae(Default::default())),
+    }
+}
+
+fn amoebae(frame: &mut proto::WorldFrame) -> &mut proto::AmoebaeSnapshot {
+    match &mut frame.game {
+        Some(proto::world_frame::Game::Amoebae(snapshot)) => snapshot,
+        None => panic!("an Amoebae frame"),
+    }
+}
 
 struct CountingAllocator;
 
@@ -52,9 +66,11 @@ fn a_snapshot_reuses_its_arrays_and_buffer() {
     let people: Vec<PlayerSlot> = (0..MAX_PEOPLE)
         .map(|_| world.join_person().unwrap())
         .collect();
-    let mut snapshots: Vec<proto::AmoebaeSnapshot> =
-        people.iter().map(|_| Default::default()).collect();
-    let mut buffers: Vec<Vec<u8>> = people.iter().map(|_| Vec::new()).collect();
+    let mut frames: Vec<proto::WorldFrame> = people.iter().map(|_| amoebae_frame()).collect();
+    let mut buffers: Vec<BytesMut> = people
+        .iter()
+        .map(|_| BytesMut::with_capacity(snapshot::FRAME_BUFFER_BYTES))
+        .collect();
     let mut bytes = 0usize;
     for tick in 0..200u32 {
         for (number, &slot) in people.iter().enumerate() {
@@ -69,22 +85,41 @@ fn a_snapshot_reuses_its_arrays_and_buffer() {
         }
         world.step();
         world.clear_events();
-        for ((slot, snapshot), buffer) in people.iter().zip(&mut snapshots).zip(&mut buffers) {
+        for ((slot, frame), buffer) in people.iter().zip(&mut frames).zip(&mut buffers) {
             let area = world.status_of(*slot).unwrap().view;
-            // The first pass grows whatever this view needs...
-            snapshot::fill(&world, area, Some(*slot), snapshot);
-            buffer.clear();
-            snapshot.encode(buffer).unwrap();
-            // ...the second, of the same size, must not allocate.
+            // The first pass grows whatever this view needs; its frame is sent and dropped...
+            snapshot::fill(&world, area, Some(*slot), amoebae(frame));
+            drop(snapshot::encode_frame(frame, buffer).unwrap());
+            // ...so the second, of the same size, reuses everything.
             let before = allocations();
-            snapshot::fill(&world, area, Some(*slot), snapshot);
-            buffer.clear();
-            snapshot.encode(buffer).unwrap();
+            snapshot::fill(&world, area, Some(*slot), amoebae(frame));
+            let encoded = snapshot::encode_frame(frame, buffer).unwrap();
             assert_eq!(allocations(), before, "tick {tick}");
-            bytes += buffer.len();
+            bytes += encoded.len();
         }
     }
     assert!(bytes > 0);
+}
+
+#[test]
+fn a_frame_still_queued_keeps_its_bytes() {
+    let world = World::new(5);
+    let mut frame = amoebae_frame();
+    let area = mg_amoebae::ViewArea {
+        center: WorldPoint::new(MAP_SIDE * 0.5, MAP_SIDE * 0.5),
+        half_side: 1000.0,
+    };
+    let mut buffer = BytesMut::with_capacity(snapshot::FRAME_BUFFER_BYTES);
+    snapshot::fill(&world, area, None, amoebae(&mut frame));
+    let queued = snapshot::encode_frame(&frame, &mut buffer).unwrap();
+    let copy = queued.to_vec();
+    let next = snapshot::encode_frame(&frame, &mut buffer).unwrap();
+    assert_eq!(
+        queued.as_ref(),
+        copy.as_slice(),
+        "the next frame does not write over it"
+    );
+    assert_eq!(next, queued);
 }
 
 #[test]

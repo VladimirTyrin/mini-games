@@ -12,8 +12,8 @@ pub enum WorldEvent {
         slot: PlayerSlot,
     },
     /// The player's last piece was eaten: in these rules only another player kills.
-    Died {
+    Eaten {
         victim: PlayerSlot,
-        eaten_by: PlayerSlot,
+        eater: PlayerSlot,
     },
 }
