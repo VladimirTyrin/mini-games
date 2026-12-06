@@ -20,6 +20,7 @@ use super::presence::Presence;
 use super::reply_to::ReplyTo;
 use super::roster::roster;
 use super::snapshot;
+use super::tick_stats::{TickStats, TickTimes, WorldLoad};
 use super::world_command::WorldCommand;
 use super::world_role::WorldRole;
 use crate::codec;
@@ -45,10 +46,11 @@ pub(crate) struct WorldActor {
     roster_changed: bool,
     last_summary: proto::WorldPopulation,
     last_summary_sent: Option<Instant>,
+    stats: TickStats,
 }
 
 impl WorldActor {
-    pub(crate) fn new(seed: u64, hub: HubHandle, timing: Timing) -> Self {
+    pub(crate) fn new(seed: u64, hub: HubHandle, timing: Timing, stats_every: Duration) -> Self {
         Self {
             world: World::new(seed),
             members: HashMap::new(),
@@ -59,6 +61,7 @@ impl WorldActor {
             roster_changed: true,
             last_summary: proto::WorldPopulation::default(),
             last_summary_sent: None,
+            stats: TickStats::new(stats_every),
         }
     }
 
@@ -318,16 +321,29 @@ impl WorldActor {
     }
 
     pub(super) fn tick(&mut self) {
+        let started = Instant::now();
         self.drop_long_away();
         self.world.step();
         self.pass_on_events();
+        let stepped = Instant::now();
         self.world.standings(&mut self.standings);
         let tick = self.world.tick().0;
         if self.roster_changed || tick.is_multiple_of(ROSTER_EVERY_TICKS) {
             self.send_roster();
         }
-        self.send_snapshots();
+        let frame_bytes = self.send_snapshots();
         self.report_summary();
+        let load = WorldLoad {
+            people: self.world.people_count(),
+            members: self.members.len(),
+            cells: self.world.cell_count(),
+        };
+        let times = TickTimes {
+            started,
+            stepped,
+            finished: Instant::now(),
+        };
+        self.stats.record(times, frame_bytes, load);
     }
 
     fn drop_long_away(&mut self) {
@@ -395,7 +411,9 @@ impl WorldActor {
         }
     }
 
-    fn send_snapshots(&mut self) {
+    /// Returns the bytes of the frames sent.
+    fn send_snapshots(&mut self) -> usize {
+        let mut sent = 0;
         let leader = self.standings.first().map(|standing| standing.slot);
         let world = &self.world;
         for member in self.members.values_mut() {
@@ -426,9 +444,11 @@ impl WorldActor {
                 snapshot::fill(world, area, own, snapshot);
             }
             if let Some(frame) = snapshot::encode_frame(&member.frame, &mut member.encoded) {
+                sent += frame.len();
                 outbound.send_binary(frame);
             }
         }
+        sent
     }
 
     fn report_summary(&mut self) {

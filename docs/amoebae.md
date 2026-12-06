@@ -112,6 +112,44 @@ production it can move to a runtime of its own.
 - The world reports its `WorldPopulation` (how many people play) to the hub at most once a second; the
   hub pushes the `WorldSummary` to connections that sent `WatchWorldSummary` (the app does after
   each sign-in; old network bots would choke on it and never ask), for the home screen.
+- While anyone is in the world, it logs how long its ticks take once a window
+  (`MG_WORLD_STATS_SECS`, 60 s by default): a `world ticks` line with the people, members and
+  cells, the step and the whole tick (mean, p50, p99, max, in µs), late ticks (60 ms or more
+  after the one before), the longest gap between ticks and the frames' bytes a second.
+
+## Load test
+
+`crates/server/examples/world_load.rs` plays the world with real WebSocket clients: each signs
+in as a guest, joins as a player, steers the way the app does (20 inputs a second, a new random
+point every 4 s), splits and ejects now and then, plays again a second after being eaten, and
+decodes every frame. `--spectators N` adds spectators with a free camera on the whole map, the
+biggest frames there are. It prints, every 10 s, the frames and bytes received, the gaps between
+a player's frames and the ping round trip; the server's `world ticks` lines give the tick times.
+
+```bash
+MG_MAX_CONNECTIONS_PER_IP=500 MG_WORLD_STATS_SECS=10 MG_WORKER_THREADS=2 cargo run -p mg-server --release
+cargo run -p mg-server --release --example world_load -- --clients 100 --seconds 150
+cargo run -p mg-server --release --example world_load -- --clients 100 --spectators 50 --split-every-secs 2 --seconds 90
+```
+
+Measured on 6 December 2026 on the developer's laptop (Intel Core Ultra 9 275HX, Windows 11),
+server and clients on the same machine, the server with 2 worker threads as in production. CPU
+is the server process's, as a share of one core, averaged over 5 s samples; memory is its working
+set (private bytes in brackets).
+
+| Load | Cells | Tick mean / p50 / p99 / max | Step mean / p99 | Frames out | CPU mean / worst 5 s | Memory |
+|---|---|---|---|---|---|---|
+| 20 bots, nobody in | ~45 | – | – | – | ~0 % | 10 MiB (14) |
+| 100 players | ~125 | 0.30 / 0.28 / 0.50 / 0.66 ms | 0.06 / 0.13 ms | 2500/s, ~0.9 MiB/s | 6 % / 17 % | 29 MiB (42) |
+| 100 players + 50 whole-map spectators | ~130 | 0.87 / 0.36 / 2.1 / 2.3 ms | 0.07 / 0.15 ms | 2900/s, ~4.3 MiB/s | 8 % / 17 % | 39 MiB (57) |
+
+No tick was late and no client failed; every player got 25 frames a second, the ping round trip
+stayed at 0.25 ms (p99 about 2 ms). Most of a tick is building and queueing the frames, not the
+step. A whole-map frame is about 8 KiB and goes out every third tick, which is why the tick's p99
+jumps with whole-map spectators while its median does not. On Windows the gaps between frames
+come out as 31 and 47 ms in turn (its timers wake in steps of 15.6 ms), 40 ms on average; Linux
+timers have no such steps. New players are small, so even frequent splitting kept the world at
+about 130 cells; the simulation alone with ~1240 cells is in the table above.
 
 ## Protocol
 

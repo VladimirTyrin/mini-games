@@ -1,5 +1,7 @@
 //! The world actor driven command by command and tick by tick, without sockets.
 
+use std::time::Duration;
+
 use mg_protocol::proto;
 use mg_protocol::proto::server_message::Message;
 use tokio::sync::mpsc;
@@ -20,7 +22,12 @@ use crate::timing::Timing;
 fn actor() -> WorldActor {
     // The hub hears world summaries; nobody listens here.
     let (sender, _ignored) = mpsc::unbounded_channel();
-    WorldActor::new(1, HubHandle::new(sender), Timing::default())
+    WorldActor::new(
+        1,
+        HubHandle::new(sender),
+        Timing::default(),
+        Duration::from_secs(60),
+    )
 }
 
 struct Client {

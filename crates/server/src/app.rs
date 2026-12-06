@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
@@ -135,7 +136,13 @@ pub async fn serve(
     );
     // Not awaited on shutdown either: a restart resets the world.
     tokio::spawn(
-        WorldActor::new(rand::random(), hub_handle.clone(), config.timing).run(world_receiver),
+        WorldActor::new(
+            rand::random(),
+            hub_handle.clone(),
+            config.timing,
+            Duration::from_secs(config.world_stats_secs.max(1)),
+        )
+        .run(world_receiver),
     );
     let hub_task = tokio::spawn(
         Hub::new(

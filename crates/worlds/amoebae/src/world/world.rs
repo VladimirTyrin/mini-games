@@ -162,6 +162,10 @@ impl World {
             .count()
     }
 
+    pub fn cell_count(&self) -> usize {
+        self.cells.len()
+    }
+
     pub fn player_count(&self) -> usize {
         self.players.iter().flatten().count()
     }

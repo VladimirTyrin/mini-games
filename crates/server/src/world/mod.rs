@@ -8,6 +8,7 @@ mod presence;
 mod reply_to;
 mod roster;
 mod snapshot;
+mod tick_stats;
 mod world_actor;
 mod world_command;
 mod world_handle;
