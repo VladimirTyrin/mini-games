@@ -4,10 +4,11 @@
 mod camera;
 mod member;
 mod member_role;
+mod players;
 mod presence;
 mod reply_to;
-mod roster;
 mod snapshot;
+mod standings;
 mod tick_stats;
 mod world_actor;
 mod world_command;

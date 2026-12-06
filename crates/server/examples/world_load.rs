@@ -96,6 +96,8 @@ struct Window {
     /// that gaps between frames blur (a late frame makes one long gap and one short).
     frame_lateness_us: Vec<u32>,
     skipped_ticks: u64,
+    /// JSON messages (rosters, pongs...): everything but the frames.
+    text_bytes: u64,
     round_trips_us: Vec<u32>,
     deaths: u64,
     most_cells_in_a_frame: usize,
@@ -368,6 +370,7 @@ async fn play_until(
                     }
                 }
                 Some(Ok(WsMessage::Text(text))) => {
+                    shared.window().text_bytes += text.len() as u64;
                     let message: proto::ServerMessage = serde_json::from_str(text.as_str())?;
                     match message.message {
                         Some(Reply::Pong(pong)) => {
@@ -438,13 +441,14 @@ fn report(shared: &Shared, since_start: Duration, window_length: Duration) {
         window.spectator_frame_bytes as f64 / seconds / 1024.0,
     );
     println!(
-        "{:>4}s  in world {in_world:>3}  failed {:>2}  players' frames {:>6.0}/s {:>7.0} KiB/s  \
+        "{:>4}s  in world {in_world:>3}  failed {:>2}  players' frames {:>6.0}/s {:>7.0} KiB/s  text {:>7.0} KiB/s  \
          gap p50 {:>5.1} p99 {:>5.1} max {:>6.1} ms  late p50 {:>5.1} p99 {:>5.1} max {:>6.1} ms           skipped ticks {:>3}  ping p50 {:>5.2} p99 {:>6.2} max {:>6.2} ms  \
          deaths {:>3}  most cells in a frame {:>4}{}",
         since_start.as_secs(),
         shared.failed.load(Ordering::Relaxed),
         frames_per_second,
         window.frame_bytes as f64 / seconds / 1024.0,
+        window.text_bytes as f64 / seconds / 1024.0,
         gaps.p50 / 1000.0,
         gaps.p99 / 1000.0,
         gaps.max / 1000.0,

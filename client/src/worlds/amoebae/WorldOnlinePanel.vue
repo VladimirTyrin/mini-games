@@ -10,12 +10,25 @@ const world = useWorldStore();
 const open = ref(window.matchMedia("(min-width: 1024px)").matches);
 const hideBots = ref(false);
 
+/** The top of the standings with who holds each place. */
 const shown = computed(() =>
-  world.roster
-    .map((player, index) => ({ player, rank: index + 1 }))
-    .filter(({ player }) => !hideBots.value || player.who.case !== "botName"),
+  world.standings
+    .map((standing, index) => ({
+      standing,
+      rank: index + 1,
+      isBot: world.players.get(standing.slot)?.who.case === "botName",
+    }))
+    .filter(({ isBot }) => !hideBots.value || !isBot),
 );
 const ownSlot = computed(() => world.joined?.slot);
+/** The player's own place, under the list when the top does not include it. */
+const ownPlaceBelow = computed(() =>
+  world.phase === "player" &&
+  world.place > 0 &&
+  !world.standings.some((standing) => standing.slot === ownSlot.value)
+    ? world.place
+    : null,
+);
 const watching = computed(() => (world.camera.kind === "follow" ? world.camera.slot : null));
 
 function pick(slot: number): void {
@@ -38,7 +51,7 @@ function pick(slot: number): void {
     >
       <span class="size-2 shrink-0 rounded-full bg-emerald-400" />
       <span class="flex-1">{{ t.amoebae.panel.title }}</span>
-      <span class="tabular-nums text-gray-300">{{ t.amoebae.panel.count(world.roster.length) }}</span>
+      <span class="tabular-nums text-gray-300">{{ t.amoebae.panel.count(world.playerCount) }}</span>
       <span aria-hidden="true" class="text-gray-400">{{ open ? "▴" : "▾" }}</span>
     </button>
     <template v-if="open">
@@ -47,34 +60,46 @@ function pick(slot: number): void {
         {{ t.amoebae.panel.hideBots }}
       </label>
       <ol class="min-h-0 overflow-y-auto overscroll-contain border-t border-white/5 py-1">
-        <li v-for="{ player, rank } in shown" :key="player.slot">
+        <li v-for="{ standing, rank, isBot } in shown" :key="standing.slot">
           <button
             type="button"
             class="flex w-full items-start gap-2 px-3 py-1 text-left hover:bg-white/5"
             :class="{
-              'bg-emerald-500/15': player.slot === ownSlot,
-              'bg-sky-500/15': player.slot === watching,
+              'bg-emerald-500/15': standing.slot === ownSlot,
+              'bg-sky-500/15': standing.slot === watching,
               'cursor-default': world.phase !== 'spectator',
             }"
-            @click="pick(player.slot)"
+            @click="pick(standing.slot)"
           >
             <span class="w-6 shrink-0 text-right tabular-nums text-gray-400">{{ rank }}</span>
             <span
               class="mt-1 size-3 shrink-0 rounded-full"
-              :style="{ background: `hsl(${player.hue} 70% 55%)`, opacity: player.inPlay ? 1 : 0.35 }"
+              :style="{
+                background: `hsl(${world.hueOf(standing.slot) ?? 200} 70% 55%)`,
+                opacity: standing.inPlay ? 1 : 0.35,
+              }"
             />
             <span
               class="min-w-0 flex-1 [overflow-wrap:anywhere]"
-              :class="{ 'text-gray-500': !player.inPlay }"
+              :class="{ 'text-gray-500': !standing.inPlay }"
             >
-              {{ world.nameOf(player.slot) }}
-              <span v-if="player.who.case === 'botName'" :title="t.amoebae.panel.bot">{{ "🤖" }}</span>
-              <span v-if="player.slot === ownSlot" class="text-emerald-300">({{ t.amoebae.panel.you }})</span>
+              {{ world.nameOf(standing.slot) }}
+              <span v-if="isBot" :title="t.amoebae.panel.bot">{{ "🤖" }}</span>
+              <span v-if="standing.slot === ownSlot" class="text-emerald-300"
+                >({{ t.amoebae.panel.you }})</span
+              >
             </span>
-            <span class="shrink-0 tabular-nums text-gray-300">{{ player.score }}</span>
+            <span class="shrink-0 tabular-nums text-gray-300">{{ standing.score }}</span>
           </button>
         </li>
       </ol>
+      <p
+        v-if="ownPlaceBelow !== null"
+        class="border-t border-white/5 bg-emerald-500/15 px-3 py-1.5 text-emerald-200"
+        data-testid="world-own-place"
+      >
+        {{ t.amoebae.panel.ownPlace(ownPlaceBelow, world.playerCount) }}
+      </p>
       <p v-if="world.spectators > 0" class="border-t border-white/5 px-3 py-1.5 text-gray-400">
         {{ t.amoebae.panel.spectators(world.spectators) }}
       </p>

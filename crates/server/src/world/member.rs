@@ -27,6 +27,7 @@ impl Member {
             presence,
             frame: proto::WorldFrame {
                 tick: 0,
+                place: 0,
                 game: Some(proto::world_frame::Game::Amoebae(
                     proto::AmoebaeSnapshot::default(),
                 )),

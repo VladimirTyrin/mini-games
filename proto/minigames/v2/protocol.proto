@@ -108,9 +108,11 @@ message ServerMessage {
     GameInviteClosed game_invite_closed = 75;
 
     WorldJoined world_joined = 80;
-    WorldRoster world_roster = 81;
+    WorldStandings world_standings = 81;
     WorldPlayerOut world_player_out = 82;
     WorldSummary world_summary = 83;
+    WorldPlayers world_players = 84;
+    WorldPlayersChanged world_players_changed = 85;
   }
 }
 

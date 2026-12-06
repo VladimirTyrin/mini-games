@@ -15,6 +15,7 @@ use super::snapshot;
 fn amoebae_frame() -> proto::WorldFrame {
     proto::WorldFrame {
         tick: 0,
+        place: 0,
         game: Some(proto::world_frame::Game::Amoebae(Default::default())),
     }
 }

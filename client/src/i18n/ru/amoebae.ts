@@ -49,6 +49,7 @@ export const amoebae: Messages["amoebae"] = {
     hide: "Скрыть список",
     spectators: (count: number) => `${count} ${pluralRu(count, "зритель", "зрителя", "зрителей")}`,
     you: "ты",
+    ownPlace: (place: number, count: number) => `Ты: ${place} из ${count}`,
     bot: "бот",
   },
   spectating: {
@@ -58,7 +59,6 @@ export const amoebae: Messages["amoebae"] = {
     zoomIn: "Приблизить",
     zoomOut: "Отдалить",
     play: "Играть",
-    hint: "Тяни, чтобы осмотреться, колёсико или щипок — масштаб, игрок в списке — следить за ним",
   },
   help: {
     title: "Как играть в Амёб",
@@ -76,6 +76,8 @@ export const amoebae: Messages["amoebae"] = {
       "Мышь — направление · Пробел — деление · W — выброс · Когда съели: Enter — играть снова, W — смотреть, Esc — выйти",
     controlsTouch:
       "Касайся поля, чтобы плыть · двойной тап — деление · тап двумя пальцами — выброс, держи их — выброс подряд · или кнопки",
+    controlsWatching:
+      "Смотришь: тяни, чтобы осмотреться · колёсико или щипок — масштаб · двойной клик или двойной тап по клетке — следить за её игроком, или выбери игрока в списке",
     gotIt: "Понятно",
   },
   unknownPlayer: "Кто-то",

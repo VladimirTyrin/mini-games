@@ -37,7 +37,7 @@ const inWorld = computed(() => world.phase === "player" || world.phase === "spec
 const watchingText = computed(() => {
   const camera = world.camera;
   if (camera.kind === "free") return t.amoebae.spectating.freeCamera;
-  const slot = camera.kind === "follow" ? camera.slot : world.roster[0]?.slot;
+  const slot = camera.kind === "follow" ? camera.slot : world.standings[0]?.slot;
   return slot === undefined
     ? t.amoebae.spectating.followLeader
     : t.amoebae.spectating.following(world.nameOf(slot));

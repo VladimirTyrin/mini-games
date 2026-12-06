@@ -106,9 +106,20 @@ production it can move to a runtime of its own.
   in at the screen's edge. Food shows at any zoom (from afar the client draws it as dots); a
   spectator with a view wider than 3000 units gets a frame every third tick, since a whole-map
   view is the biggest frame there is. Players get every frame, however wide their view.
-- The roster (`WorldRoster`: everyone by mass, with names or bot-name indices, colours and the
-  spectator count) goes out once a second and whenever someone joins or leaves. A player whose
-  last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
+- Who plays and how they rank travel apart, so that nothing grows with the square of the
+  players: a list of everyone sent to everyone once a second weighed more than all the frames
+  (1.3 MiB/s at 100 players, 12 MiB/s at 300, against 0.9 and 3.6 MiB/s of frames).
+  - `WorldPlayers` (every slot's name or bot-name index and colour) goes to a member when it
+    joins, then `WorldPlayersChanged` to everyone when someone comes or goes. A tick's changes
+    report each touched slot as it is after the tick, not the events in turn: a slot someone
+    entered and left is reported empty, one that changed hands is reported with its newcomer.
+    The actor is one task and every member's messages share one queue, so a member always hears
+    of a player before a frame shows them, and a full list on joining again (after a lost
+    connection) replaces whatever the client knew.
+  - `WorldStandings` (the best 20 by mass, how many are ranked, the spectator count) goes to
+    everyone once a second, the same bytes for all, and to a member when it joins; a player's
+    own place comes in every frame (`WorldFrame.place`).
+- A player whose last piece was eaten gets `WorldPlayerOut` with `AmoebaeOut` (the eater's slot).
 - The world reports its `WorldPopulation` (how many people play) to the hub at most once a second; the
   hub pushes the `WorldSummary` to connections that sent `WatchWorldSummary` (the app does after
   each sign-in; old network bots would choke on it and never ask), for the home screen.
@@ -197,7 +208,7 @@ then cheaper inputs (they come as JSON, 20 a second per player).
 ## Protocol
 
 Two levels, as with matches. `world.proto` has the messages every online world shares (join and
-leave, input, camera, roster, out of play, the frame, the home-screen summary); what belongs to
+leave, input, camera, who plays, the standings, out of play, the frame, the home-screen summary); what belongs to
 Amoebae travels inside them in `oneof game` and lives in `amoebae.proto` (`AmoebaeInput`,
 `AmoebaeRules`, `AmoebaeOut`, `AmoebaeSnapshot`), the way `GameSettings` and `GameCommand` carry
 each game in a match. `JoinWorld` and `WorldSummary` name the world (`WorldKind`).
@@ -211,7 +222,7 @@ member's own `BytesMut` and shares its memory; once the connection has sent the 
 go, the buffer takes the memory back, so in steady state sending allocates nothing either (only a
 frame still queued for a slow connection makes the next one allocate). `snapshot_tests.rs`
 checks both. What still allocates on the network path: incoming frames and their JSON (inside
-axum's WebSocket, at most the input rate), and the roster once a second. A custom native format
+axum's WebSocket, at most the input rate), and the standings once a second. A custom native format
 only if measurements ever demand it.
 
 ## Client
@@ -224,7 +235,7 @@ only if measurements ever demand it.
   panel; signed in, Play or Watch. "Share a link" on that page opens the share sheet or copies
   the link. Only known world ids match the route (`WORLD_IDS`); others go home, and the old
   `#/world` redirects.
-- `stores/world.ts` holds membership, the roster and a `SnapshotBuffer`; the canvas draws 2.5
+- `stores/world.ts` holds membership, who plays, the standings and a `SnapshotBuffer`; the canvas draws 2.5
   ticks behind the newest snapshot (or a gap and a half, when frames come further apart) on a
   clock set by the earliest arrivals, blending cells by id.
   No prediction of one's own cell.
@@ -249,6 +260,8 @@ only if measurements ever demand it.
   ejects (held, it keeps ejecting); Space / W (by key position, any layout) and on-screen buttons split and eject. A press
   sends no target when no finger is on the field, so it does not turn the pieces. Ejects go no
   faster than the server takes them. Spectators drag to pan, scroll or pinch to zoom,
-  pick a player in the Online panel to follow, or follow the leader.
-- The **Online panel**: everyone by mass, bots marked 🤖, a "Hide bots" switch; collapsed on
+  double-click or double tap a cell to follow its player, pick one in the Online panel, or follow
+  the leader.
+- The **Online panel**: the best 20 by mass and the player's own place under them when it is
+  lower, bots marked 🤖, a "Hide bots" switch; collapsed on
   phones, open on wide screens.

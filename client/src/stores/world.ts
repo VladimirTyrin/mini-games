@@ -10,6 +10,7 @@ import {
   WorldKind,
   type WorldPlayer,
   type WorldPopulation,
+  type WorldStanding,
   WorldRole,
 } from "@/proto/minigames/v2/world_pb";
 import { BOT_NAMES } from "@/worlds/amoebae/bot-names";
@@ -35,18 +36,24 @@ const DEFAULT_TICK_MS = 40;
 const NO_FRAMES_REJOIN_MS = 3_000;
 const WATCH_FRAMES_EVERY_MS = 1_000;
 
-/** The Amoebae world: membership, the roster, and the snapshots the screen draws from. */
+/** The Amoebae world: membership, who plays, the standings, and the snapshots the screen draws from. */
 export const useWorldStore = defineStore("world", () => {
   const connection = useConnectionStore();
   const toasts = useToastStore();
 
   const phase = ref<WorldPhase>("outside");
   const joined = shallowRef<WorldJoined | null>(null);
-  const roster = shallowRef<WorldPlayer[]>([]);
+  /** Who holds each slot: the names and colours of everything drawn. */
+  const players = shallowRef<ReadonlyMap<number, WorldPlayer>>(new Map());
+  /** The best of the standings, best first: the Online panel. */
+  const standings = shallowRef<WorldStanding[]>([]);
+  /** How many players are ranked. */
+  const playerCount = ref(0);
   const spectators = ref(0);
+  /** The player's place in the standings, from 1; 0 for a spectator. */
+  const place = ref(0);
   /** How many play in Amoebae; `null` until the server said. */
   const population = shallowRef<WorldPopulation | null>(null);
-  /** The slot of whoever ate the player, while the death screen shows. */
   /** Who ate the player, named when it happened: the eater may leave or the slot change hands. */
   const eatenBy = ref<string | null>(null);
   const own = shallowRef<AmoebaeSelf | null>(null);
@@ -74,11 +81,9 @@ export const useWorldStore = defineStore("world", () => {
   );
   const isDead = computed(() => phase.value === "player" && own.value?.life === AmoebaeLife.DEAD);
   const isProtected = computed(() => own.value?.life === AmoebaeLife.PROTECTED);
-  const bySlot = computed(() => new Map(roster.value.map((player) => [player.slot, player])));
 
-  /** Whether the same player holds `slot` in `players` as in `before`. */
-  function sameOccupant(before: WorldPlayer | undefined, players: WorldPlayer[], slot: number): boolean {
-    const after = players.find((player) => player.slot === slot);
+  /** Whether `before` and `after` are the same player. */
+  function sameOccupant(before: WorldPlayer | undefined, after: WorldPlayer | undefined): boolean {
     if (!before || !after) return false;
     if (before.who.case === "person" && after.who.case === "person")
       return before.who.value.id === after.who.value.id;
@@ -87,8 +92,21 @@ export const useWorldStore = defineStore("world", () => {
     return false;
   }
 
+  function hueOf(slot: number): number | undefined {
+    return players.value.get(slot)?.hue;
+  }
+
+  /** Puts `next` in place of who plays; a spectator whose player is gone follows the leader. */
+  function replacePlayers(next: ReadonlyMap<number, WorldPlayer>): void {
+    const followed = camera.value.kind === "follow" ? camera.value.slot : null;
+    if (followed !== null && !sameOccupant(players.value.get(followed), next.get(followed))) {
+      follow({ kind: "leader" });
+    }
+    players.value = next;
+  }
+
   function nameOf(slot: number): string {
-    const player = bySlot.value.get(slot);
+    const player = players.value.get(slot);
     if (player?.who.case === "person") return player.who.value.displayName;
     if (player?.who.case === "botName") return BOT_NAMES[player.who.value] ?? t.amoebae.unknownPlayer;
     return t.amoebae.unknownPlayer;
@@ -106,7 +124,10 @@ export const useWorldStore = defineStore("world", () => {
   function reset(): void {
     phase.value = "outside";
     joined.value = null;
-    roster.value = [];
+    players.value = new Map();
+    standings.value = [];
+    playerCount.value = 0;
+    place.value = 0;
     own.value = null;
     eatenBy.value = null;
     best.value = 0;
@@ -129,12 +150,22 @@ export const useWorldStore = defineStore("world", () => {
         session.events.on("worldSummary", (next) => {
           population.value = next.worlds.find((world) => world.world === WorldKind.AMOEBAE) ?? null;
         }),
-        session.events.on("worldRoster", (next) => {
-          const followed = camera.value.kind === "follow" ? camera.value : null;
-          if (followed && !sameOccupant(bySlot.value.get(followed.slot), next.players, followed.slot)) {
-            follow({ kind: "leader" });
-          }
-          roster.value = next.players;
+        // Who plays: in full on joining, then as changes. Both come in order with the frames, and
+        // a full list replaces everything, so a lost connection leaves nothing stale behind.
+        session.events.on("worldPlayers", (all) => {
+          if (phase.value === "outside") return;
+          replacePlayers(new Map(all.players.map((player) => [player.slot, player])));
+        }),
+        session.events.on("worldPlayersChanged", (changed) => {
+          if (phase.value === "outside") return;
+          const next = new Map(players.value);
+          for (const slot of changed.left) next.delete(slot);
+          for (const player of changed.joined) next.set(player.slot, player);
+          replacePlayers(next);
+        }),
+        session.events.on("worldStandings", (next) => {
+          standings.value = next.top;
+          playerCount.value = next.players;
           spectators.value = next.spectators;
         }),
         session.events.on("worldPlayerOut", (out) => {
@@ -152,6 +183,7 @@ export const useWorldStore = defineStore("world", () => {
           const snapshot = frame.game.value;
           buffer.push({ tick: frame.tick, snapshot }, performance.now());
           lastFrameAt = Date.now();
+          place.value = frame.place;
           own.value = snapshot.own ?? null;
           if (snapshot.own && snapshot.own.mass > best.value) best.value = snapshot.own.mass;
           if (snapshot.own && snapshot.own.life !== AmoebaeLife.DEAD) eatenBy.value = null;
@@ -265,8 +297,11 @@ export const useWorldStore = defineStore("world", () => {
   return {
     phase,
     joined,
-    roster,
+    players,
+    standings,
+    playerCount,
     spectators,
+    place,
     population,
     rules,
     eatenBy,
@@ -278,8 +313,8 @@ export const useWorldStore = defineStore("world", () => {
     isDead,
     isProtected,
     respawning,
-    bySlot,
     nameOf,
+    hueOf,
     join,
     leave,
     steer,

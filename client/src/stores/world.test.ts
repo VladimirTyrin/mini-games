@@ -1,11 +1,11 @@
-import { create, fromJsonString } from "@bufbuild/protobuf";
+import { type MessageInitShape, create, fromJsonString } from "@bufbuild/protobuf";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeSocket } from "@/net/testing/fake-socket";
 import { IdentityKind } from "@/proto/minigames/v2/identity_pb";
 import { ClientMessageSchema, ErrorCode, ServerMessageSchema } from "@/proto/minigames/v2/protocol_pb";
-import { WorldRole } from "@/proto/minigames/v2/world_pb";
+import { type WorldPlayersChangedSchema, WorldRole } from "@/proto/minigames/v2/world_pb";
 
 import { setLocale } from "@/i18n";
 
@@ -53,6 +53,16 @@ function answerJoin(socket: FakeSocket, role: WorldRole): void {
       message: { case: "worldJoined", value: { role, slot: role === WorldRole.PLAYER ? 3 : undefined } },
     }),
   );
+}
+
+async function watching(socket: FakeSocket): Promise<void> {
+  const joining = useWorldStore().join(WorldRole.SPECTATOR);
+  answerJoin(socket, WorldRole.SPECTATOR);
+  await joining;
+}
+
+function changed(value: MessageInitShape<typeof WorldPlayersChangedSchema>) {
+  return create(ServerMessageSchema, { message: { case: "worldPlayersChanged", value } });
 }
 
 async function playing(socket: FakeSocket): Promise<void> {
@@ -130,37 +140,75 @@ describe("world store", () => {
   it("stops following a player whose slot someone else takes", async () => {
     const socket = await signedIn();
     const world = useWorldStore();
-    const joining = world.join(WorldRole.SPECTATOR);
-    answerJoin(socket, WorldRole.SPECTATOR);
-    await joining;
-    const roster = (id: string) =>
+    await watching(socket);
+    const ada = { slot: 4, who: { case: "person" as const, value: { ...me, id: "u_ada" } } };
+    socket.push(
+      create(ServerMessageSchema, { message: { case: "worldPlayers", value: { players: [ada] } } }),
+    );
+    world.follow({ kind: "follow", slot: 4 });
+    // Ada again (the same player re-announced): still followed.
+    socket.push(changed({ joined: [ada] }));
+    expect(world.camera).toEqual({ kind: "follow", slot: 4 });
+    // Bob takes slot 4 within one tick.
+    socket.push(
+      changed({ left: [4], joined: [{ slot: 4, who: { case: "person", value: { ...me, id: "u_bob" } } }] }),
+    );
+    expect(world.camera).toEqual({ kind: "leader" });
+  });
+
+  it("keeps who plays from the full list and the changes after it", async () => {
+    const socket = await signedIn();
+    const world = useWorldStore();
+    await watching(socket);
+    socket.push(
       create(ServerMessageSchema, {
         message: {
-          case: "worldRoster",
+          case: "worldPlayers",
           value: {
-            players: [{ slot: 4, who: { case: "person", value: { ...me, id } }, inPlay: true }],
+            players: [
+              { slot: 1, who: { case: "person", value: { ...me, displayName: "Ada" } } },
+              { slot: 2, who: { case: "botName", value: 12 } },
+            ],
           },
         },
-      });
-    socket.push(roster("u_ada"));
-    world.follow({ kind: "follow", slot: 4 });
-    socket.push(roster("u_ada"));
-    expect(world.camera).toEqual({ kind: "follow", slot: 4 });
-    socket.push(roster("u_bob"));
-    expect(world.camera).toEqual({ kind: "leader" });
+      }),
+    );
+    socket.push(
+      changed({
+        left: [1],
+        joined: [{ slot: 3, who: { case: "person", value: { ...me, displayName: "Cat" } } }],
+      }),
+    );
+    expect([...world.players.keys()].sort()).toEqual([2, 3]);
+    expect(world.nameOf(3)).toBe("Cat");
+    // A full list (joining again after a lost connection) replaces whatever was known.
+    socket.push(
+      create(ServerMessageSchema, {
+        message: {
+          case: "worldPlayers",
+          value: { players: [{ slot: 5, who: { case: "botName", value: 1 } }] },
+        },
+      }),
+    );
+    expect([...world.players.keys()]).toEqual([5]);
+  });
+
+  it("forgets who plays on leaving and ignores changes after", async () => {
+    const socket = await signedIn();
+    const world = useWorldStore();
+    await watching(socket);
+    socket.push(changed({ joined: [{ slot: 2, who: { case: "botName", value: 12 } }] }));
+    expect(world.players.size).toBe(1);
+    void world.leave();
+    socket.push(changed({ joined: [{ slot: 3, who: { case: "botName", value: 3 } }] }));
+    expect(world.players.size).toBe(0);
   });
 
   it("names a bot the same in every language", async () => {
     const socket = await signedIn();
     const world = useWorldStore();
-    socket.push(
-      create(ServerMessageSchema, {
-        message: {
-          case: "worldRoster",
-          value: { players: [{ slot: 2, who: { case: "botName", value: 12 }, inPlay: true }] },
-        },
-      }),
-    );
+    await watching(socket);
+    socket.push(changed({ joined: [{ slot: 2, who: { case: "botName", value: 12 } }] }));
     setLocale("ru");
     const russian = world.nameOf(2);
     setLocale("en");

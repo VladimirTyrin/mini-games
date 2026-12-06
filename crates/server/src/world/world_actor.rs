@@ -16,10 +16,11 @@ use tokio::time::{Instant, MissedTickBehavior};
 use super::camera::Camera;
 use super::member::Member;
 use super::member_role::MemberRole;
+use super::players::{all_players, players_changed};
 use super::presence::Presence;
 use super::reply_to::ReplyTo;
-use super::roster::roster;
 use super::snapshot;
+use super::standings::top_standings;
 use super::tick_stats::{TickStats, TickTimes, WorldLoad};
 use super::world_command::WorldCommand;
 use super::world_role::WorldRole;
@@ -30,20 +31,23 @@ use crate::limits::Limits;
 use crate::outbound::Outbound;
 use crate::timing::Timing;
 
-/// The roster goes out this often even when nobody joined or left, for the masses in it.
-const ROSTER_EVERY_TICKS: u64 = TICKS_PER_SECOND as u64;
+/// The standings go out this often.
+const STANDINGS_EVERY_TICKS: u64 = TICKS_PER_SECOND as u64;
 
 /// Owns the world and its members. Each tick is synchronous work: step the world, then build and
 /// send every member's snapshot.
 pub(crate) struct WorldActor {
     world: World,
     members: HashMap<SessionId, Member>,
-    /// The identity of the person in each slot, for the roster.
+    /// The identity of the person in each slot, for `WorldPlayers`.
     people: Vec<Option<proto::Identity>>,
     hub: HubHandle,
     timing: Timing,
     standings: Vec<Standing>,
-    roster_changed: bool,
+    /// Slots someone entered or left this tick, each once.
+    touched: Vec<PlayerSlot>,
+    /// Each slot's place in the standings (from 1), for the frames.
+    place_of: Vec<u32>,
     last_summary: proto::WorldPopulation,
     last_summary_sent: Option<Instant>,
     stats: TickStats,
@@ -58,7 +62,8 @@ impl WorldActor {
             hub,
             timing,
             standings: Vec::with_capacity(MAX_PLAYERS),
-            roster_changed: true,
+            touched: Vec::with_capacity(MAX_PLAYERS),
+            place_of: vec![0; MAX_PLAYERS],
             last_summary: proto::WorldPopulation::default(),
             last_summary_sent: None,
             stats: TickStats::new(stats_every),
@@ -195,7 +200,22 @@ impl WorldActor {
             request_id,
             Message::WorldJoined(world_joined(new_role)),
         ));
-        self.roster_changed = true;
+        // Who holds every slot as of now. Anyone who entered or left since the last tick is
+        // also in that tick's `WorldPlayersChanged`, which reports each slot as it then is: the
+        // member hears of a player before any frame shows them, and the two always agree.
+        let people = &self.people;
+        let person_of = |slot: usize| people.get(slot).and_then(Option::as_ref);
+        outbound.send(&codec::push(Message::WorldPlayers(all_players(
+            &self.world,
+            person_of,
+        ))));
+        // Fresh, so a newcomer finds itself ranked.
+        self.world.standings(&mut self.standings);
+        outbound.send(&codec::push(Message::WorldStandings(top_standings(
+            &self.world,
+            &self.standings,
+            self.spectator_count(),
+        ))));
     }
 
     fn remove_person(&mut self, slot: PlayerSlot) {
@@ -212,7 +232,6 @@ impl WorldActor {
         if let MemberRole::Player(slot) = member.role {
             self.remove_person(slot);
         }
-        self.roster_changed = true;
     }
 
     fn detach(&mut self, session: &SessionId, connection: ConnectionId) {
@@ -326,10 +345,16 @@ impl WorldActor {
         self.world.step();
         self.pass_on_events();
         let stepped = Instant::now();
+        self.send_players_changed();
         self.world.standings(&mut self.standings);
-        let tick = self.world.tick().0;
-        if self.roster_changed || tick.is_multiple_of(ROSTER_EVERY_TICKS) {
-            self.send_roster();
+        self.place_of.fill(0);
+        for (index, standing) in self.standings.iter().enumerate() {
+            if let Some(place) = self.place_of.get_mut(standing.slot.index()) {
+                *place = u32::try_from(index + 1).unwrap_or(u32::MAX);
+            }
+        }
+        if self.world.tick().0.is_multiple_of(STANDINGS_EVERY_TICKS) {
+            self.send_standings();
         }
         let frame_bytes = self.send_snapshots();
         self.report_summary();
@@ -365,9 +390,15 @@ impl WorldActor {
     fn pass_on_events(&mut self) {
         for event in self.world.events() {
             match *event {
-                WorldEvent::PlayerJoined { .. } => self.roster_changed = true,
+                WorldEvent::PlayerJoined { slot } => {
+                    if !self.touched.contains(&slot) {
+                        self.touched.push(slot);
+                    }
+                }
                 WorldEvent::PlayerLeft { slot } => {
-                    self.roster_changed = true;
+                    if !self.touched.contains(&slot) {
+                        self.touched.push(slot);
+                    }
                     // The slot may be taken by someone else at once: follow the leader instead.
                     for member in self.members.values_mut() {
                         if member.role == MemberRole::Spectator(Camera::Follow(slot)) {
@@ -394,16 +425,25 @@ impl WorldActor {
         self.world.clear_events();
     }
 
-    fn send_roster(&mut self) {
-        self.roster_changed = false;
+    fn send_players_changed(&mut self) {
+        if self.touched.is_empty() {
+            return;
+        }
         let people = &self.people;
-        let message = roster(
-            &self.world,
-            &self.standings,
-            self.spectator_count(),
-            |slot| people.get(slot).and_then(Option::as_ref),
-        );
-        let encoded = codec::encode(&codec::push(Message::WorldRoster(message)));
+        let person_of = |slot: usize| people.get(slot).and_then(Option::as_ref);
+        let changed = players_changed(&self.world, &self.touched, person_of);
+        self.touched.clear();
+        self.broadcast(&codec::push(Message::WorldPlayersChanged(changed)));
+    }
+
+    fn send_standings(&mut self) {
+        let standings = top_standings(&self.world, &self.standings, self.spectator_count());
+        self.broadcast(&codec::push(Message::WorldStandings(standings)));
+    }
+
+    /// One encoding for every connected member.
+    fn broadcast(&self, message: &proto::ServerMessage) {
+        let encoded = codec::encode(message);
         for member in self.members.values() {
             if let Some(outbound) = member.presence.outbound() {
                 outbound.send_encoded(encoded.clone());
@@ -411,7 +451,6 @@ impl WorldActor {
         }
     }
 
-    /// Returns the bytes of the frames sent.
     fn send_snapshots(&mut self) -> usize {
         let mut sent = 0;
         let leader = self.standings.first().map(|standing| standing.slot);
@@ -435,6 +474,10 @@ impl WorldActor {
                 MemberRole::Spectator(Camera::Leader) => (view_of(world, leader), None),
             };
             let tick = world.tick().0;
+            member.frame.place = own
+                .and_then(|slot| self.place_of.get(slot.index()))
+                .copied()
+                .unwrap_or(0);
             // Players get every frame, however wide their view: they steer by it.
             if own.is_none() && !snapshot::frame_due(area, tick) {
                 continue;

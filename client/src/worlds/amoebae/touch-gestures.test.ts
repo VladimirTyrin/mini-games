@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DOUBLE_TAP_MS, TouchGestures } from "./touch-gestures";
+import { DOUBLE_TAP_MS, DoubleTap, TouchGestures } from "./touch-gestures";
 
 describe("touch gestures", () => {
   it("steer with one finger and split on a double tap", () => {
@@ -31,5 +31,15 @@ describe("touch gestures", () => {
     expect(gestures.isSteering(2)).toBe(false);
     expect(gestures.up(2)).toBe(false);
     expect(gestures.ejecting).toBe(false);
+  });
+});
+
+describe("double tap", () => {
+  it("is two quick taps in one place, and a third starts over", () => {
+    const taps = new DoubleTap();
+    expect(taps.tap(10, 10, 0)).toBe(false);
+    expect(taps.tap(12, 11, 100)).toBe(true);
+    expect(taps.tap(12, 11, 150)).toBe(false);
+    expect(taps.tap(200, 200, 200)).toBe(false);
   });
 });

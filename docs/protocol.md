@@ -255,8 +255,9 @@ game's own part travels inside them (`oneof game`); the only world so far is Amo
   request id 0 they get no answer. A respawn of a player already alive (a second
   tap) answers `Ack` as well. `LeaveWorld` answers `Ack`, always after the answer to a
   `JoinWorld` sent before it.
-- Pushes: a binary `WorldFrame` every tick, `WorldRoster` once a second and on joins and
-  leaves, `WorldPlayerOut` to a player who went out of play (in Amoebae: eaten, and by whom), and
+- Pushes: a binary `WorldFrame` every tick (with the player's place), `WorldPlayers` (who
+  holds every slot) on joining and `WorldPlayersChanged` when someone comes or goes,
+  `WorldStandings` (the best 20) once a second and on joining, `WorldPlayerOut` to a player who went out of play (in Amoebae: eaten, and by whom), and
   `WorldSummary` (how many play in each world) to connections that sent `WatchWorldSummary` (the
   app does after each sign-in). Opt-in, and a message of its own rather than a field of `Hello`:
   a network bot built before worlds existed refuses any message it does not know and never asks,

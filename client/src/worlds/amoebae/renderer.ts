@@ -34,6 +34,16 @@ export function screenToWorld(camera: ScreenCamera, width: number, height: numbe
   return { x: camera.x + (sx - width / 2) / camera.scale, y: camera.y + (sy - height / 2) / camera.scale };
 }
 
+/** The cell drawn on top at a world point (bigger cells are drawn over smaller ones). */
+export function cellAt(cells: readonly DrawnCell[], x: number, y: number): DrawnCell | undefined {
+  let found: DrawnCell | undefined;
+  for (const cell of cells) {
+    if (Math.hypot(cell.x - x, cell.y - y) > cell.radius) continue;
+    if (!found || cell.radius > found.radius) found = cell;
+  }
+  return found;
+}
+
 const OUTSIDE = "#04070b";
 const DISH = "#0c1a20";
 const NEUTRAL_HUE = 200;

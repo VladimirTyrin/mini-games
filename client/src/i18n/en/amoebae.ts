@@ -51,6 +51,8 @@ export const amoebae = {
     hide: "Hide the list",
     spectators: (count: number) => `${count} ${pluralEn(count, "spectator", "spectators")}`,
     you: "you",
+    /** The player's own place when it is not in the top shown. */
+    ownPlace: (place: number, count: number) => `You: ${place} of ${count}`,
     bot: "bot",
   },
   spectating: {
@@ -60,7 +62,6 @@ export const amoebae = {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     play: "Play",
-    hint: "Drag to look around, scroll or pinch to zoom, pick a player in the list to follow",
   },
   help: {
     title: "How to play Amoebae",
@@ -78,6 +79,8 @@ export const amoebae = {
       "Mouse to steer · Space to split · W to eject · Eaten: Enter to play again, W to watch, Esc to leave",
     controlsTouch:
       "Touch the field to steer · double tap to split · tap with two fingers to eject, hold them to keep ejecting · or use the buttons",
+    controlsWatching:
+      "Watching: drag to look around · scroll or pinch to zoom · double-click or double tap a cell to follow its player, or pick one in the list",
     gotIt: "Got it",
   },
   unknownPlayer: "Someone",

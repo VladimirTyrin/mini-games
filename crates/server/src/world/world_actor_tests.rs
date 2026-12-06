@@ -1,5 +1,6 @@
 //! The world actor driven command by command and tick by tick, without sockets.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mg_protocol::proto;
@@ -49,10 +50,17 @@ fn client() -> Client {
 }
 
 fn join(actor: &mut WorldActor, client: &Client, role: WorldRole) {
+    join_as(actor, client, role, "");
+}
+
+fn join_as(actor: &mut WorldActor, client: &Client, role: WorldRole, name: &str) {
     actor.handle(WorldCommand::Join {
         session: client.session.clone(),
         connection: client.connection,
-        identity: proto::Identity::default(),
+        identity: proto::Identity {
+            display_name: name.into(),
+            ..proto::Identity::default()
+        },
         outbound: client.outbound.clone(),
         request_id: 1,
         role,
@@ -78,6 +86,69 @@ fn binary_frames(client: &mut Client) -> usize {
         }
     }
     count
+}
+
+/// Everything queued for the client, in order.
+enum Queued {
+    Text(proto::ServerMessage),
+    Frame(proto::WorldFrame),
+}
+
+fn queued(client: &mut Client) -> Vec<Queued> {
+    let mut found = Vec::new();
+    while let Some(frame) = client.receiver.try_next() {
+        match frame {
+            OutboundFrame::Binary(bytes) => {
+                found.push(Queued::Frame(prost::Message::decode(bytes).unwrap()));
+            }
+            text => found.push(Queued::Text(
+                serde_json::from_str(text.as_text().unwrap()).unwrap(),
+            )),
+        }
+    }
+    found
+}
+
+/// Who holds each slot, as a client learns it.
+#[derive(Default)]
+struct PlayerBook(BTreeMap<u32, String>);
+
+impl PlayerBook {
+    fn learn(&mut self, message: &proto::ServerMessage) {
+        let name = |player: &proto::WorldPlayer| match &player.who {
+            Some(proto::world_player::Who::Person(identity)) => identity.display_name.clone(),
+            Some(proto::world_player::Who::BotName(index)) => format!("bot {index}"),
+            None => String::new(),
+        };
+        match &message.message {
+            Some(Message::WorldPlayers(all)) => {
+                self.0 = all.players.iter().map(|p| (p.slot, name(p))).collect();
+            }
+            Some(Message::WorldPlayersChanged(changed)) => {
+                for slot in &changed.left {
+                    self.0.remove(slot);
+                }
+                for player in &changed.joined {
+                    self.0.insert(player.slot, name(player));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn slot_of(&self, name: &str) -> Option<u32> {
+        self.0
+            .iter()
+            .find(|(_, held)| *held == name)
+            .map(|(slot, _)| *slot)
+    }
+}
+
+fn player_slot(actor: &WorldActor, client: &Client) -> u32 {
+    match role(actor, client) {
+        MemberRole::Player(slot) => slot.index() as u32,
+        MemberRole::Spectator(_) => panic!("a player"),
+    }
 }
 
 fn error_code(message: &proto::ServerMessage) -> Option<i32> {
@@ -253,4 +324,108 @@ fn following_a_slot_nobody_holds_follows_the_leader() {
         role(&actor, &watcher),
         MemberRole::Spectator(Camera::Leader)
     );
+}
+
+#[test]
+fn a_newcomer_hears_of_every_player_before_any_frame_shows_them() {
+    let mut actor = actor();
+    let ada = client();
+    join_as(&mut actor, &ada, WorldRole::Player, "Ada");
+    actor.tick();
+    // Bob joins between ticks, and Cat right after him, before the world has stepped.
+    let bob = client();
+    join_as(&mut actor, &bob, WorldRole::Player, "Bob");
+    let mut cat = client();
+    join_as(&mut actor, &cat, WorldRole::Spectator, "Cat");
+    actor.tick();
+
+    let mut book = PlayerBook::default();
+    let mut frames = 0;
+    for item in queued(&mut cat) {
+        match item {
+            Queued::Text(message) => book.learn(&message),
+            Queued::Frame(_) => {
+                frames += 1;
+                assert!(book.slot_of("Ada").is_some() && book.slot_of("Bob").is_some());
+            }
+        }
+    }
+    assert!(frames > 0);
+    assert_eq!(book.slot_of("Bob"), Some(player_slot(&actor, &bob)));
+}
+
+#[test]
+fn a_slot_that_changes_hands_between_ticks_is_reported_with_its_newcomer() {
+    let mut actor = actor();
+    let mut watcher = client();
+    join_as(&mut actor, &watcher, WorldRole::Spectator, "Watcher");
+    let ada = client();
+    join_as(&mut actor, &ada, WorldRole::Player, "Ada");
+    actor.tick();
+    let mut book = PlayerBook::default();
+    for item in queued(&mut watcher) {
+        if let Queued::Text(message) = item {
+            book.learn(&message);
+        }
+    }
+    let slot = book.slot_of("Ada").expect("Ada listed");
+
+    actor.handle(WorldCommand::Leave {
+        session: ada.session.clone(),
+        reply: None,
+    });
+    let bob = client();
+    join_as(&mut actor, &bob, WorldRole::Player, "Bob");
+    assert_eq!(player_slot(&actor, &bob), slot, "Bob takes Ada's slot");
+    actor.tick();
+    for item in queued(&mut watcher) {
+        if let Queued::Text(message) = item {
+            book.learn(&message);
+        }
+    }
+    assert_eq!(book.slot_of("Bob"), Some(slot));
+    assert_eq!(book.slot_of("Ada"), None);
+}
+
+#[test]
+fn someone_who_comes_and_goes_within_a_tick_is_reported_gone() {
+    let mut actor = actor();
+    let mut watcher = client();
+    join_as(&mut actor, &watcher, WorldRole::Spectator, "Watcher");
+    actor.tick();
+    let ada = client();
+    join_as(&mut actor, &ada, WorldRole::Player, "Ada");
+    actor.handle(WorldCommand::Leave {
+        session: ada.session.clone(),
+        reply: None,
+    });
+    actor.tick();
+    let mut book = PlayerBook::default();
+    for item in queued(&mut watcher) {
+        if let Queued::Text(message) = item {
+            book.learn(&message);
+        }
+    }
+    assert_eq!(book.slot_of("Ada"), None);
+}
+
+#[test]
+fn frames_carry_a_players_place_and_none_for_a_spectator() {
+    let mut actor = actor();
+    let mut ada = client();
+    join_as(&mut actor, &ada, WorldRole::Player, "Ada");
+    let mut watcher = client();
+    join_as(&mut actor, &watcher, WorldRole::Spectator, "Watcher");
+    actor.tick();
+    let place_in = |client: &mut Client| {
+        queued(client)
+            .into_iter()
+            .find_map(|item| match item {
+                Queued::Frame(frame) => Some(frame.place),
+                Queued::Text(_) => None,
+            })
+            .expect("a frame")
+    };
+    assert!(place_in(&mut ada) >= 1);
+    assert_eq!(place_in(&mut watcher), 0);
 }

@@ -5,8 +5,9 @@ import { locale } from "@/i18n";
 import { usePrefsStore } from "@/stores/prefs";
 import { useWorldStore } from "@/stores/world";
 
-import { type ScreenCamera, paint, scaleFor, screenToWorld } from "./renderer";
-import { TouchGestures } from "./touch-gestures";
+import { type ScreenCamera, cellAt, paint, scaleFor, screenToWorld } from "./renderer";
+import type { DrawnFrame } from "./snapshot-buffer";
+import { DoubleTap, TouchGestures } from "./touch-gestures";
 
 const world = useWorldStore();
 const prefs = usePrefsStore();
@@ -54,20 +55,23 @@ let ejectSentAt = Number.NEGATIVE_INFINITY;
 /** Pointers down, for dragging and pinching the free camera. */
 const touches = new Map<number, { x: number; y: number }>();
 const gestures = new TouchGestures();
+const spectatorTaps = new DoubleTap();
+/** The frame on screen, for picking a cell under the pointer. */
+let shownFrame: DrawnFrame | null = null;
 
 let density = Math.min(2, window.devicePixelRatio || 1);
 let paintTotalMs = 0;
 let paintSamples = 0;
 
-/** The roster as plain arrays by slot: the store is reactive, and these run for every cell. */
+/** Who plays as plain arrays by slot: the store is reactive, and these run for every cell. */
 let hues: (number | undefined)[] = [];
 let names: string[] = [];
 watch(
-  [() => world.roster, locale],
+  [() => world.players, locale],
   () => {
     hues = [];
     names = [];
-    for (const player of world.roster) {
+    for (const player of world.players.values()) {
       hues[player.slot] = player.hue;
       names[player.slot] = world.nameOf(player.slot);
     }
@@ -126,6 +130,7 @@ function draw(now: number): void {
   context.setTransform(element.width / Math.max(1, width), 0, 0, element.height / Math.max(1, height), 0, 0);
 
   const frame = world.buffer.frameAt(now);
+  shownFrame = frame;
   if (!frame) {
     context.fillStyle = "#04070b";
     context.fillRect(0, 0, width, height);
@@ -180,7 +185,7 @@ function measurePaint(ms: number): void {
   paintSamples = 0;
 }
 
-function localPoint(event: PointerEvent | WheelEvent): { x: number; y: number } {
+function localPoint(event: MouseEvent): { x: number; y: number } {
   const box = canvas.value?.getBoundingClientRect();
   return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) };
 }
@@ -202,7 +207,27 @@ function onPointerDown(event: PointerEvent): void {
     fingerDown(event.pointerId, point);
     return;
   }
+  // A double tap on a cell follows its player.
+  if (
+    event.pointerType !== "mouse" &&
+    touches.size === 0 &&
+    spectatorTaps.tap(point.x, point.y, performance.now())
+  ) {
+    followCellAt(point);
+  }
   touches.set(event.pointerId, point);
+}
+
+/** A spectator double-clicked (or double-tapped) the screen: follow the player whose cell it is. */
+function followCellAt(point: { x: number; y: number }): void {
+  if (world.phase !== "spectator" || !shownFrame) return;
+  const spot = screenToWorld(camera, width, height, point.x, point.y);
+  const cell = cellAt(shownFrame.cells, spot.x, spot.y);
+  if (cell) world.follow({ kind: "follow", slot: cell.owner });
+}
+
+function onDoubleClick(event: MouseEvent): void {
+  followCellAt(localPoint(event));
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -330,6 +355,7 @@ defineExpose({ split, eject, zoomFree });
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
     @wheel="onWheel"
+    @dblclick="onDoubleClick"
     @contextmenu.prevent
   />
 </template>

@@ -57,6 +57,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey, { capture: tr
         <h3 class="pt-2 font-semibold text-white">{{ t.amoebae.help.controls }}</h3>
         <p>{{ t.amoebae.help.controlsDesktop }}</p>
         <p>{{ t.amoebae.help.controlsTouch }}</p>
+        <p>{{ t.amoebae.help.controlsWatching }}</p>
       </div>
       <div
         class="border-t border-white/5 p-3"

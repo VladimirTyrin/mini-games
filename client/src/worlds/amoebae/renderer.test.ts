@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Membrane, membranePoints } from "./renderer";
+import { type Membrane, cellAt, membranePoints } from "./renderer";
 
 const POINTS = 40;
 
@@ -46,5 +46,17 @@ describe("membrane", () => {
     });
     const xs = values.filter((_, index) => index % 2 === 0);
     expect(Math.max(...xs) - 3000).not.toBeCloseTo(100, 1);
+  });
+});
+
+describe("cell at a point", () => {
+  const cell = (id: number, x: number, radius: number) => ({ id, owner: id, x, y: 0, radius, mass: 0 });
+
+  it("picks the cell drawn on top, and none off every cell", () => {
+    const small = cell(1, -50, 20);
+    const big = cell(2, 0, 60);
+    expect(cellAt([small, big], -40, 0)).toBe(big);
+    expect(cellAt([small, big], -65, 0)).toBe(small);
+    expect(cellAt([small, big], 200, 0)).toBeUndefined();
   });
 });

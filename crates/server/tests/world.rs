@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mg_protocol::proto;
@@ -30,20 +31,68 @@ fn joined(reply: Reply) -> proto::WorldJoined {
     }
 }
 
-fn roster(message: &proto::ServerMessage) -> Option<proto::WorldRoster> {
-    match &message.message {
-        Some(Reply::WorldRoster(roster)) => Some(roster.clone()),
-        _ => None,
+/// Who holds each slot, as a client learns it from `WorldPlayers` (in full, on joining) and
+/// `WorldPlayersChanged`.
+#[derive(Default)]
+struct PlayerBook {
+    players: BTreeMap<u32, proto::WorldPlayer>,
+    complete: bool,
+}
+
+impl PlayerBook {
+    /// Whether the message told who plays.
+    fn learn(&mut self, message: &proto::ServerMessage) -> bool {
+        match &message.message {
+            Some(Reply::WorldPlayers(all)) => {
+                self.players = all.players.iter().map(|p| (p.slot, p.clone())).collect();
+                self.complete = true;
+                true
+            }
+            Some(Reply::WorldPlayersChanged(changed)) => {
+                for slot in &changed.left {
+                    self.players.remove(slot);
+                }
+                for player in &changed.joined {
+                    self.players.insert(player.slot, player.clone());
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn person_named(&self, name: &str) -> Option<u32> {
+        self.players.values().find_map(|player| match &player.who {
+            Some(proto::world_player::Who::Person(identity)) if identity.display_name == name => {
+                Some(player.slot)
+            }
+            _ => None,
+        })
+    }
+
+    fn has_bots(&self) -> bool {
+        self.players
+            .values()
+            .any(|player| matches!(player.who, Some(proto::world_player::Who::BotName(_))))
     }
 }
 
-fn person_named(roster: &proto::WorldRoster, name: &str) -> Option<u32> {
-    roster.players.iter().find_map(|player| match &player.who {
-        Some(proto::world_player::Who::Person(identity)) if identity.display_name == name => {
-            Some(player.slot)
-        }
+/// Reads messages, keeping `book` up to date, until it is complete and `done` holds.
+async fn until_players(
+    client: &mut support::Client,
+    book: &mut PlayerBook,
+    done: impl Fn(&PlayerBook) -> bool,
+) {
+    client
+        .expect(|message| (book.learn(message) && book.complete && done(book)).then_some(()))
+        .await;
+}
+
+fn standings(message: &proto::ServerMessage) -> Option<proto::WorldStandings> {
+    match &message.message {
+        Some(Reply::WorldStandings(standings)) => Some(standings.clone()),
         _ => None,
-    })
+    }
 }
 
 fn own_cell_x(snapshot: &proto::AmoebaeSnapshot, slot: u32) -> Option<u32> {
@@ -67,13 +116,20 @@ async fn a_player_joins_sees_the_world_and_steers() {
     assert_eq!(rules.map_side, 6000);
     let slot = welcome.slot.expect("a player has a slot");
 
-    let listed = ada.expect(roster).await;
-    assert_eq!(person_named(&listed, "Ada"), Some(slot));
+    let mut book = PlayerBook::default();
+    until_players(&mut ada, &mut book, |book| {
+        book.person_named("Ada") == Some(slot)
+    })
+    .await;
+    assert!(book.has_bots());
+    let table = ada.expect(standings).await;
+    assert!(table.players >= 2, "the bots and Ada");
+    // A newcomer may not be in the top yet: its place comes in its frames.
+    let place = ada.frame().await.place;
     assert!(
-        listed
-            .players
-            .iter()
-            .any(|player| matches!(player.who, Some(proto::world_player::Who::BotName(_))))
+        (1..=table.players).contains(&place),
+        "place {place} of {}",
+        table.players
     );
 
     let first = ada.snapshot().await;
@@ -157,7 +213,7 @@ async fn a_spectator_has_no_cell_and_a_free_camera_may_show_the_whole_map() {
 }
 
 #[tokio::test]
-async fn others_see_who_plays_and_a_leaver_is_gone_from_the_roster() {
+async fn others_see_who_plays_and_a_leaver_is_gone() {
     let server = TestServer::start_with(|config| config.timing = quick_timing()).await;
     let mut ada = server.guest("Ada").await.client;
     let mut bob = server.guest("Bob").await.client;
@@ -178,11 +234,16 @@ async fn others_see_who_plays_and_a_leaver_is_gone_from_the_roster() {
     assert_eq!(summary.spectators, 0);
 
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
-    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_some()))
-        .await;
+    let mut book = PlayerBook::default();
+    until_players(&mut bob, &mut book, |book| {
+        book.person_named("Ada").is_some()
+    })
+    .await;
     expect_ok(ada.request(Request::LeaveWorld(proto::LeaveWorld {})).await);
-    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
-        .await;
+    until_players(&mut bob, &mut book, |book| {
+        book.person_named("Ada").is_none()
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -207,8 +268,11 @@ async fn a_resume_takes_the_same_cell_back_and_a_long_absence_gives_it_up() {
 
     let mut bob = server.guest("Bob").await.client;
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
-    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
-        .await;
+    let mut book = PlayerBook::default();
+    until_players(&mut bob, &mut book, |book| {
+        book.person_named("Ada").is_none()
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -230,8 +294,11 @@ async fn a_resume_alone_does_not_bring_a_session_back_into_the_world() {
     reloaded.hello_guest("Ada", &token).await.expect("resumed");
     let mut bob = server.guest("Bob").await.client;
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
-    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
-        .await;
+    let mut book = PlayerBook::default();
+    until_players(&mut bob, &mut book, |book| {
+        book.person_named("Ada").is_none()
+    })
+    .await;
     // Joining now gets a new cell rather than the old one's snapshots having kept coming.
     let fresh = joined(reloaded.request(join(proto::WorldRole::Player)).await);
     assert!(fresh.slot.is_some());
@@ -248,8 +315,9 @@ async fn leaving_right_after_joining_leaves() {
 
     let mut bob = server.guest("Bob").await.client;
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
-    let listed = bob.expect(roster).await;
-    assert_eq!(person_named(&listed, "Ada"), None);
+    let mut book = PlayerBook::default();
+    until_players(&mut bob, &mut book, |_| true).await;
+    assert_eq!(book.person_named("Ada"), None);
 }
 
 #[tokio::test]
@@ -295,8 +363,11 @@ async fn a_session_taken_over_by_another_tab_leaves_the_world_unless_that_tab_jo
 
     let mut bob = server.guest("Bob").await.client;
     joined(bob.request(join(proto::WorldRole::Spectator)).await);
-    bob.expect(|message| roster(message).filter(|r| person_named(r, "Ada").is_none()))
-        .await;
+    let mut book = PlayerBook::default();
+    until_players(&mut bob, &mut book, |book| {
+        book.person_named("Ada").is_none()
+    })
+    .await;
 }
 
 #[tokio::test]

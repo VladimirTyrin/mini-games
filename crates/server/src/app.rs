@@ -290,6 +290,7 @@ async fn websocket(
     upgrade
         .max_message_size(Limits::MAX_SOCKET_MESSAGE_BYTES)
         .max_frame_size(Limits::MAX_SOCKET_MESSAGE_BYTES)
+        .read_buffer_size(Limits::SOCKET_READ_BUFFER_BYTES)
         .on_upgrade(move |socket| async move {
             connection::run(state.context, socket).await;
             drop(slot);
