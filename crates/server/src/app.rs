@@ -8,6 +8,7 @@ use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::serve::ListenerExt;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, mpsc, watch};
 use tower_http::services::{ServeDir, ServeFile};
@@ -198,7 +199,7 @@ pub async fn serve(
     tracing::info!(listen = %config.listen, "serving");
     let shutdown_hub = hub_handle.clone();
     let result = axum::serve(
-        listener,
+        listener.tap_io(send_without_delay),
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
@@ -227,6 +228,16 @@ pub async fn serve(
 
 /// Behind the reverse proxy on the same host every peer is loopback; only then is the
 /// proxy's `X-Real-IP` trusted.
+/// Messages leave as soon as they are written. With Nagle's algorithm a world frame written
+/// while the previous one is unacknowledged waits for the ACK, and nginx (the peer in
+/// production) delays its ACKs: frames then came up to 40 ms late, a whole tick, which shows as
+/// a jerk on screen.
+fn send_without_delay(tcp: &mut tokio::net::TcpStream) {
+    if let Err(error) = tcp.set_nodelay(true) {
+        tracing::debug!(%error, "cannot set TCP_NODELAY");
+    }
+}
+
 fn client_ip(peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     let forwarded = || {
         headers
@@ -283,4 +294,22 @@ async fn websocket(
             connection::run(state.context, socket).await;
             drop(slot);
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::net::{TcpListener, TcpStream};
+
+    use super::send_without_delay;
+
+    #[tokio::test]
+    async fn accepted_connections_send_without_delay() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(address).await.unwrap();
+        let (mut accepted, _peer) = listener.accept().await.unwrap();
+        assert!(!accepted.nodelay().unwrap(), "Nagle is on by default");
+        send_without_delay(&mut accepted);
+        assert!(accepted.nodelay().unwrap());
+    }
 }

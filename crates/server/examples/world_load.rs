@@ -26,7 +26,7 @@ use rand::{Rng, SeedableRng};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 
 /// The map's side, in world units (`mg_amoebae::tuning::MAP_SIDE`).
 const MAP_SIDE: f64 = 6000.0;
@@ -92,6 +92,10 @@ struct Window {
     spectator_frames: u64,
     spectator_frame_bytes: u64,
     frame_gaps_us: Vec<u32>,
+    /// How much later than the earliest frame, by tick number, each frame arrived: lateness
+    /// that gaps between frames blur (a late frame makes one long gap and one short).
+    frame_lateness_us: Vec<u32>,
+    skipped_ticks: u64,
     round_trips_us: Vec<u32>,
     deaths: u64,
     most_cells_in_a_frame: usize,
@@ -209,7 +213,8 @@ async fn play(
     started: Instant,
     deadline: Instant,
 ) -> Result<(), LoadError> {
-    let (socket, _handshake) = connect_async(args.url.as_str()).await?;
+    // Browsers send with TCP_NODELAY; without it a ping right after an input waits for an ACK.
+    let (socket, _handshake) = connect_async_with_config(args.url.as_str(), None, true).await?;
     let mut client = Client {
         socket,
         next_request: 1,
@@ -285,6 +290,8 @@ async fn play_until(
     let mut target = random_point(&mut rng);
     let mut retarget_at = Instant::now() + RETARGET_EVERY;
     let mut last_frame: Option<Instant> = None;
+    let mut last_tick: Option<u64> = None;
+    let mut schedule: Option<TickSchedule> = None;
     let mut respawn_at: Option<Instant> = None;
 
     loop {
@@ -343,6 +350,22 @@ async fn play_until(
                         window.frame_gaps_us.push(micros(now.saturating_duration_since(last)));
                     }
                     last_frame = Some(now);
+                    if let Some(last) = last_tick {
+                        window.skipped_ticks += frame.tick.saturating_sub(last + 1);
+                    }
+                    last_tick = Some(frame.tick);
+                    let lateness = match schedule {
+                        Some(base) => base.lateness(frame.tick, now),
+                        None => None,
+                    };
+                    match lateness {
+                        Some(late) => window.frame_lateness_us.push(micros(late)),
+                        // The first frame, or one earlier than any before: the new baseline.
+                        None => {
+                            schedule = Some(TickSchedule { tick: frame.tick, at: now });
+                            window.frame_lateness_us.push(0);
+                        }
+                    }
                 }
                 Some(Ok(WsMessage::Text(text))) => {
                     let message: proto::ServerMessage = serde_json::from_str(text.as_str())?;
@@ -362,6 +385,24 @@ async fn play_until(
                 Some(Ok(_)) => {}
             },
         }
+    }
+}
+
+/// When a tick's frame arrived, the earliest of all by tick number.
+#[derive(Clone, Copy, Debug)]
+struct TickSchedule {
+    tick: u64,
+    at: Instant,
+}
+
+impl TickSchedule {
+    const TICK: Duration = Duration::from_millis(40);
+
+    /// `None` when the frame came earlier than this schedule expects.
+    fn lateness(self, tick: u64, arrived: Instant) -> Option<Duration> {
+        let ticks = u32::try_from(tick.checked_sub(self.tick)?).ok()?;
+        let expected = self.at + Self::TICK * ticks;
+        arrived.checked_duration_since(expected)
     }
 }
 
@@ -388,6 +429,7 @@ fn report(shared: &Shared, since_start: Duration, window_length: Duration) {
     let seconds = window_length.as_secs_f64().max(0.001);
     let in_world = shared.in_world.load(Ordering::Relaxed);
     let gaps = Percentiles::of(&mut window.frame_gaps_us);
+    let lateness = Percentiles::of(&mut window.frame_lateness_us);
     let trips = Percentiles::of(&mut window.round_trips_us);
     let frames_per_second = window.frames as f64 / seconds;
     let spectating = format!(
@@ -397,7 +439,7 @@ fn report(shared: &Shared, since_start: Duration, window_length: Duration) {
     );
     println!(
         "{:>4}s  in world {in_world:>3}  failed {:>2}  players' frames {:>6.0}/s {:>7.0} KiB/s  \
-         gap p50 {:>5.1} p99 {:>5.1} max {:>6.1} ms  ping p50 {:>5.2} p99 {:>6.2} max {:>6.2} ms  \
+         gap p50 {:>5.1} p99 {:>5.1} max {:>6.1} ms  late p50 {:>5.1} p99 {:>5.1} max {:>6.1} ms           skipped ticks {:>3}  ping p50 {:>5.2} p99 {:>6.2} max {:>6.2} ms  \
          deaths {:>3}  most cells in a frame {:>4}{}",
         since_start.as_secs(),
         shared.failed.load(Ordering::Relaxed),
@@ -406,6 +448,10 @@ fn report(shared: &Shared, since_start: Duration, window_length: Duration) {
         gaps.p50 / 1000.0,
         gaps.p99 / 1000.0,
         gaps.max / 1000.0,
+        lateness.p50 / 1000.0,
+        lateness.p99 / 1000.0,
+        lateness.max / 1000.0,
+        window.skipped_ticks,
         trips.p50 / 1000.0,
         trips.p99 / 1000.0,
         trips.max / 1000.0,

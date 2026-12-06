@@ -48,4 +48,4 @@ mg-sea-battle.workspace = true
 serde_json = "1"
 tokio = { workspace = true, features = ["test-util"] }
 # wss for the world_load example against a deployed server.
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }

@@ -112,6 +112,10 @@ production it can move to a runtime of its own.
 - The world reports its `WorldPopulation` (how many people play) to the hub at most once a second; the
   hub pushes the `WorldSummary` to connections that sent `WatchWorldSummary` (the app does after
   each sign-in; old network bots would choke on it and never ask), for the home screen.
+- Accepted connections send without Nagle's algorithm (`TCP_NODELAY`): with it a frame written
+  while the previous one was unacknowledged waited for nginx's delayed ACK, and frames came up to
+  40 ms (a tick) late, a visible jerk. Measured through nginx with one client: frames late by
+  37 ms at p99 with Nagle, 1.1 ms without.
 - While anyone is in the world, it logs how long its ticks take once a window
   (`MG_WORLD_STATS_SECS`, 60 s by default): a `world ticks` line with the people, members and
   cells, the step and the whole tick (mean, p50, p99, max, in µs), late ticks (60 ms or more
@@ -125,7 +129,8 @@ point every 4 s), splits and ejects now and then, plays again a second after bei
 decodes every frame; every client has a connection of its own. `--spectators N` adds spectators
 with a free camera on the whole map, the biggest frames there are; `--url wss://...` runs it
 against a deployed server. It prints, every 10 s, the frames and bytes received, the gaps between
-a player's frames and the ping round trip; the server's `world ticks` lines give the tick times.
+a player's frames, how late frames come by their tick number (against the earliest), skipped
+ticks and the ping round trip; clients send with `TCP_NODELAY`, as browsers do; the server's `world ticks` lines give the tick times.
 
 ```bash
 MG_MAX_CONNECTIONS_PER_IP=500 MG_WORLD_STATS_SECS=10 MG_WORKER_THREADS=2 cargo run -p mg-server --release
