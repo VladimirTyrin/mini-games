@@ -226,31 +226,67 @@ function circle(points: number): Float32Array {
   return table;
 }
 
+/** Where a membrane is drawn: around a cell, inside the dish. */
+export interface Membrane {
+  x: number;
+  y: number;
+  radius: number;
+  /** Seconds, for the wobble. */
+  time: number;
+  /** Per cell, so neighbours do not breathe in step. */
+  seed: number;
+  points: number;
+  mapSide: number;
+  /** How far from the dish's wall the outline stays (half its stroke). */
+  inset: number;
+}
+
+/**
+ * Fills `out` with the membrane's points, x and y in turn. Against the dish's wall the membrane
+ * flattens instead of bulging through the glass: the server keeps a cell's circle inside the
+ * dish, but the wobble and the stroke reach a little beyond it.
+ */
+export function membranePoints(membrane: Membrane, out: Float32Array): void {
+  const { x, y, radius, points, inset } = membrane;
+  const table = circle(points);
+  const waveA = membrane.time * 1.7 + membrane.seed * 3;
+  const waveB = membrane.time * 1.1 - membrane.seed * 5;
+  const high = membrane.mapSide - inset;
+  for (let point = 0; point < points; point++) {
+    const angle = table[point * 3] ?? 0;
+    // The membrane breathes: two slow waves running around it.
+    const wobble = 1 + 0.035 * Math.sin(3 * angle + waveA) + 0.025 * Math.sin(5 * angle - waveB);
+    out[point * 2] = Math.min(high, Math.max(inset, x + (table[point * 3 + 1] ?? 0) * radius * wobble));
+    out[point * 2 + 1] = Math.min(high, Math.max(inset, y + (table[point * 3 + 2] ?? 0) * radius * wobble));
+  }
+}
+
+/** Points of the membrane being drawn: reused, so drawing allocates nothing. */
+const MAX_MEMBRANE_POINTS = 40;
+const membraneBuffer = new Float32Array(MAX_MEMBRANE_POINTS * 2);
+
 function drawCell(context: CanvasRenderingContext2D, cell: DrawnCell, input: PaintInput): void {
   const { x, y, radius, id } = cell;
   const colors = colorsOf(input.hueOf(cell.owner) ?? NEUTRAL_HUE);
   const onScreen = radius * input.camera.scale;
   // Points in steps of four, so a few tables serve every size.
-  const points = Math.max(12, Math.min(40, Math.round(onScreen / 12) * 4));
-  const table = circle(points);
+  const points = Math.max(12, Math.min(MAX_MEMBRANE_POINTS, Math.round(onScreen / 12) * 4));
   const time = input.time;
   const seed = (id % 97) * 0.37;
-  const waveA = time * 1.7 + seed * 3;
-  const waveB = time * 1.1 - seed * 5;
+  const lineWidth = Math.max(1.5 / input.camera.scale, radius * 0.06);
+  membranePoints(
+    { x, y, radius, time, seed, points, mapSide: input.mapSide, inset: lineWidth / 2 },
+    membraneBuffer,
+  );
   context.beginPath();
-  for (let point = 0; point < points; point++) {
-    const angle = table[point * 3] ?? 0;
-    // The membrane breathes: two slow waves running around it.
-    const wobble = 1 + 0.035 * Math.sin(3 * angle + waveA) + 0.025 * Math.sin(5 * angle - waveB);
-    const px = x + (table[point * 3 + 1] ?? 0) * radius * wobble;
-    const py = y + (table[point * 3 + 2] ?? 0) * radius * wobble;
-    if (point === 0) context.moveTo(px, py);
-    else context.lineTo(px, py);
+  context.moveTo(membraneBuffer[0] ?? x, membraneBuffer[1] ?? y);
+  for (let point = 1; point < points; point++) {
+    context.lineTo(membraneBuffer[point * 2] ?? x, membraneBuffer[point * 2 + 1] ?? y);
   }
   context.closePath();
   context.fillStyle = colors.body;
   context.fill();
-  context.lineWidth = Math.max(1.5 / input.camera.scale, radius * 0.06);
+  context.lineWidth = lineWidth;
   context.strokeStyle = colors.edge;
   context.stroke();
 
