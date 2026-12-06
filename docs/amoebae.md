@@ -150,6 +150,11 @@ only if measurements ever demand it.
 - The camera fits the snapshot's square to the screen's longer side and eases its zoom.
 - Look: amoebae in a Petri dish: wobbling translucent membranes with a drifting nucleus,
   bacteria for food, spiky purple viruses, the map's edge as the dish's glass wall.
+- Coming back from the background: a phone keeps a backgrounded app's socket looking open while
+  the server, its frames unread, has closed it. A page that turns visible after hearing nothing
+  for longer than a ping interval reconnects at once (`Session`), the world screen says it is
+  reconnecting while there is no connection, and frames that stop for 3 s while signed in make
+  the store ask to join again (the server may have let the member go).
 - Leaving while alive (the screen's back button, the system's, or Esc) asks first: the cell
   would be gone. A spectator or an eaten player leaves at once.
 - The ⚙ menu in the world holds the device's settings: the mass written on one's own pieces

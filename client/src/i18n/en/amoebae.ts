@@ -22,6 +22,7 @@ export const amoebae = {
   mass: (mass: number) => `Mass ${mass}`,
   best: (mass: number) => `Best ${mass}`,
   protectedHint: "Protected for a moment",
+  reconnecting: "Connection lost — reconnecting…",
   split: "Split",
   eject: "Eject",
   leave: {

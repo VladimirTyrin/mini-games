@@ -167,4 +167,21 @@ describe("world store", () => {
     expect(world.nameOf(2)).toBe(russian);
     expect(russian).toBe("Gloop");
   });
+
+  it("asks to join again when the frames stop while connected", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
+    try {
+      const socket = await signedIn();
+      const world = useWorldStore();
+      const joining = world.join(WorldRole.SPECTATOR);
+      answerJoin(socket, WorldRole.SPECTATOR);
+      await joining;
+      expect(sentOf(socket, "joinWorld")).toHaveLength(1);
+      // No frame comes: the server no longer has this device in the world.
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(sentOf(socket, "joinWorld")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

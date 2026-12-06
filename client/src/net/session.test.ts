@@ -150,4 +150,23 @@ describe("Session", () => {
     expect(refusals).toEqual([]);
     expect(FakeSocket.opened.length).toBeGreaterThan(1);
   });
+
+  it("reconnects at once when it comes back from the background to a quiet connection", async () => {
+    const { session, socket, states } = await signedInSession();
+    // The app sat in the background: nothing came in, and timers did not run.
+    vi.setSystemTime(Date.now() + 30_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(socket.readyState).toBe(3);
+    expect(states.at(-1)).toBe("reconnecting");
+    session.close();
+  });
+
+  it("keeps a connection that is still talking when the page comes back", async () => {
+    const { session, socket, states } = await signedInSession();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(socket.readyState).toBe(FakeSocket.OPEN);
+    expect(states.at(-1)).toBe("signed-in");
+    session.close();
+  });
 });

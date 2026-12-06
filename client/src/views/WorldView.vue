@@ -339,6 +339,16 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div
+      v-if="!connection.isSignedIn"
+      class="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center px-4"
+      role="status"
+      data-testid="world-reconnecting"
+    >
+      <p class="rounded-xl bg-gray-950/85 px-4 py-2 text-center ring-1 ring-white/10">
+        {{ t.amoebae.reconnecting }}
+      </p>
+    </div>
     <WorldHelp v-if="helpOpen" @close="helpOpen = false" />
     <ConfirmDialog
       v-if="confirmingLeave"

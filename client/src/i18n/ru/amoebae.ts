@@ -21,6 +21,7 @@ export const amoebae: Messages["amoebae"] = {
   mass: (mass: number) => `Масса ${mass}`,
   best: (mass: number) => `Рекорд ${mass}`,
   protectedHint: "Пока под защитой",
+  reconnecting: "Связь потеряна — подключаемся снова…",
   split: "Деление",
   eject: "Выброс",
   leave: {

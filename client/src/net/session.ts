@@ -18,6 +18,14 @@ const REQUEST_TIMEOUT_MS = 10_000;
 /** Often enough for the ping shown in the header to be current; a ping is a few bytes. */
 const PING_EVERY_MS = 5_000;
 const BACKOFF_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000];
+/**
+ * A page coming back to the screen that has heard nothing for this long drops its connection and
+ * reconnects at once. A phone keeps a backgrounded app's socket looking open while the server,
+ * whose messages went unread, has long closed it; waiting for the next ping to time out would
+ * leave the screen frozen for seconds. Pongs come every `PING_EVERY_MS`, so a live connection
+ * is never this quiet.
+ */
+const QUIET_AFTER_HIDDEN_MS = PING_EVERY_MS + 2_000;
 
 export type ConnectionState =
   /** Not trying to connect. */
@@ -80,6 +88,9 @@ export class Session {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private wanted = false;
+  /** When the last message (of any kind) came in, by `Date.now()`. */
+  private lastHeardAt = 0;
+  private readonly onVisibility = () => this.checkAfterHidden();
 
   /** `resumeToken` from an earlier session in this tab lets a page reload keep its seat. */
   constructor(
@@ -96,6 +107,7 @@ export class Session {
 
   connect(): void {
     this.wanted = true;
+    document.addEventListener("visibilitychange", this.onVisibility);
     if (this.socket || this.stateValue === "outdated") return;
     this.open();
   }
@@ -103,6 +115,7 @@ export class Session {
   /** Stops reconnecting and closes; the server keeps the seat for its grace period. */
   close(): void {
     this.wanted = false;
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.clearTimers();
     this.socket?.close();
     this.socket = null;
@@ -176,6 +189,7 @@ export class Session {
       const welcome = reply.value;
       this.resumeToken = welcome.resumeToken;
       this.attempt = 0;
+      this.lastHeardAt = Date.now();
       this.startPing();
       this.setState("signed-in");
       if (welcome.identity) {
@@ -208,7 +222,14 @@ export class Session {
     }
   }
 
+  private checkAfterHidden(): void {
+    const socket = this.socket;
+    if (document.visibilityState !== "visible" || !socket || this.stateValue !== "signed-in") return;
+    if (Date.now() - this.lastHeardAt > QUIET_AFTER_HIDDEN_MS) this.abandon(socket);
+  }
+
   private onMessage(data: unknown): void {
+    this.lastHeardAt = Date.now();
     if (data instanceof ArrayBuffer) {
       this.events.emit("worldSnapshot", new Uint8Array(data));
       return;

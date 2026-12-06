@@ -27,6 +27,13 @@ export type WorldPhase = "outside" | "joining" | "player" | "spectator";
 export type SpectatorCamera = { kind: "leader" } | { kind: "follow"; slot: number } | { kind: "free" };
 
 const DEFAULT_TICK_MS = 40;
+/**
+ * Frames come many times a second (every few ticks at the slowest). None for this long while
+ * signed in means the server no longer counts this device in the world (it dropped a connection
+ * that stopped reading): asking to join again takes the place back, or a new one.
+ */
+const NO_FRAMES_REJOIN_MS = 3_000;
+const WATCH_FRAMES_EVERY_MS = 1_000;
 
 /** The Amoebae world: membership, the roster, and the snapshots the screen draws from. */
 export const useWorldStore = defineStore("world", () => {
@@ -48,6 +55,18 @@ export const useWorldStore = defineStore("world", () => {
   const camera = shallowRef<SpectatorCamera>({ kind: "leader" });
   /** Not reactive: the canvas reads it every frame. */
   const buffer = markRaw(new SnapshotBuffer(DEFAULT_TICK_MS));
+  /** By `Date.now()`; a join counts as a frame, so the watch waits for the first one. */
+  let lastFrameAt = 0;
+  setInterval(watchFrames, WATCH_FRAMES_EVERY_MS);
+
+  function watchFrames(): void {
+    const role =
+      phase.value === "player" ? WorldRole.PLAYER : phase.value === "spectator" ? WorldRole.SPECTATOR : null;
+    if (role === null || !connection.isSignedIn) return;
+    if (Date.now() - lastFrameAt < NO_FRAMES_REJOIN_MS) return;
+    lastFrameAt = Date.now();
+    void join(role);
+  }
 
   const tickMs = computed(() => 1000 / (joined.value?.ticksPerSecond || 25));
   const rules = computed<AmoebaeRules | null>(() =>
@@ -77,6 +96,7 @@ export const useWorldStore = defineStore("world", () => {
 
   function accept(next: WorldJoined): void {
     joined.value = next;
+    lastFrameAt = Date.now();
     // Frames from before (a lost connection) are not to be blended with the new ones.
     buffer.clear();
     phase.value = next.role === WorldRole.PLAYER ? "player" : "spectator";
@@ -131,6 +151,7 @@ export const useWorldStore = defineStore("world", () => {
           if (frame.game.case !== "amoebae") return;
           const snapshot = frame.game.value;
           buffer.push({ tick: frame.tick, snapshot }, performance.now());
+          lastFrameAt = Date.now();
           own.value = snapshot.own ?? null;
           if (snapshot.own && snapshot.own.mass > best.value) best.value = snapshot.own.mass;
           if (snapshot.own && snapshot.own.life !== AmoebaeLife.DEAD) eatenBy.value = null;
