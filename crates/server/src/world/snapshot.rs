@@ -64,12 +64,14 @@ pub(super) fn fill(
     snapshot.cell_x.clear();
     snapshot.cell_y.clear();
     snapshot.cell_radii.clear();
+    snapshot.cell_masses.clear();
     world.for_each_cell_in(reach, |cell| {
         snapshot.cell_ids.push(cell.id.0);
         snapshot.cell_owners.push(cell.owner.index() as u32);
         snapshot.cell_x.push(units(cell.position.x));
         snapshot.cell_y.push(units(cell.position.y));
         snapshot.cell_radii.push(units(cell.radius));
+        snapshot.cell_masses.push(units(cell.mass.get()));
     });
 
     snapshot.food_x.clear();

@@ -18,7 +18,11 @@ interface StoredPrefs {
   /** The last local lineup per game id: watching or not, and the bots as protobuf JSON. */
   lineups?: Record<string, StoredLineup>;
   debugMessages?: boolean;
+  amoebaeMass?: AmoebaeMassDisplay;
 }
+
+/** Whose mass Amoebae writes on the cells: nobody's, or one's own pieces'. */
+export type AmoebaeMassDisplay = "off" | "own";
 
 interface StoredLineup {
   watching: boolean;
@@ -46,9 +50,10 @@ export const usePrefsStore = defineStore("prefs", () => {
   const settingsJson = ref<Record<string, string>>(stored.settings ?? {});
   const lineupsJson = ref<Record<string, StoredLineup>>(stored.lineups ?? {});
   const debugMessages = ref(stored.debugMessages ?? false);
+  const amoebaeMass = ref<AmoebaeMassDisplay>(stored.amoebaeMass === "off" ? "off" : "own");
 
   watch(
-    [serverUrl, guestName, sessionToken, settingsJson, lineupsJson, debugMessages],
+    [serverUrl, guestName, sessionToken, settingsJson, lineupsJson, debugMessages, amoebaeMass],
     () => {
       const next: StoredPrefs = {
         serverUrl: serverUrl.value,
@@ -57,6 +62,7 @@ export const usePrefsStore = defineStore("prefs", () => {
         settings: settingsJson.value,
         lineups: lineupsJson.value,
         debugMessages: debugMessages.value,
+        amoebaeMass: amoebaeMass.value,
       };
       storage.set(KEY, JSON.stringify(next));
     },
@@ -105,6 +111,7 @@ export const usePrefsStore = defineStore("prefs", () => {
     guestName,
     sessionToken,
     debugMessages,
+    amoebaeMass,
     lastSettings,
     rememberSettings,
     lastLineup,

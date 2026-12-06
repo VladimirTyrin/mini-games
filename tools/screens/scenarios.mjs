@@ -165,6 +165,22 @@ export const SCENARIOS = [
     reached: present('[data-testid="world-spectating"]'),
   },
   {
+    id: "world-settings",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    inGame: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-player"]'),
+      click("world-join-player"),
+      waitFor('[data-testid="world"]'),
+      wait(800),
+      click("world-settings"),
+      wait(300),
+    ],
+    reached: present('[data-testid="world-settings-panel"]'),
+  },
+  {
     id: "help-world",
     route: "/worlds/amoebae",
     needsServer: true,

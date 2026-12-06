@@ -150,8 +150,17 @@ only if measurements ever demand it.
 - The camera fits the snapshot's square to the screen's longer side and eases its zoom.
 - Look: amoebae in a Petri dish: wobbling translucent membranes with a drifting nucleus,
   bacteria for food, spiky purple viruses, the map's edge as the dish's glass wall.
+- Leaving while alive (the screen's back button, the system's, or Esc) asks first: the cell
+  would be gone. A spectator or an eaten player leaves at once.
+- The ⚙ menu in the world holds the device's settings: the mass written on one's own pieces
+  (off or mine, as the server sends it per cell; stored in `prefs`).
+- Painting is kept cheap for tablets: food is one path per colour, cells are flat fills with
+  cached colour strings and tabled membranes, the dish pattern fills only what is on screen,
+  names and colours come from plain arrays, and the canvas lowers its resolution from 2× when a
+  frame takes over 8 ms to paint.
 - Controls: the cell swims towards the mouse or the finger (lifted, it swims on to the last
-  target); Space / W (by key position, any layout) and on-screen buttons split and eject. A press
+  target); on touch screens a double tap splits towards the finger and a tap with two fingers
+  ejects (held, it keeps ejecting); Space / W (by key position, any layout) and on-screen buttons split and eject. A press
   sends no target when no finger is on the field, so it does not turn the pieces. Ejects go no
   faster than the server takes them. Spectators drag to pan, scroll or pinch to zoom,
   pick a player in the Online panel to follow, or follow the leader.

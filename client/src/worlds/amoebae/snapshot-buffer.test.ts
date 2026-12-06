@@ -32,8 +32,8 @@ describe("blend", () => {
     ]);
     const frame = blend(before, after, 0.25);
     expect(frame.cells).toEqual([
-      { id: 7, owner: 1, x: 125, y: 50, radius: 30 },
-      { id: 8, owner: 1, x: 500, y: 50, radius: 30 },
+      { id: 7, owner: 1, x: 125, y: 50, radius: 30, mass: 0 },
+      { id: 8, owner: 1, x: 500, y: 50, radius: 30, mass: 0 },
     ]);
     expect(frame.viewX).toBe(125);
   });

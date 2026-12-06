@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import AppHeader from "@/components/AppHeader.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import SignInPanel from "@/components/SignInPanel.vue";
 import { t } from "@/i18n";
 import { useBackHandler } from "@/platform/back-navigation";
 import { shareLink } from "@/platform/share-link";
 import { WorldRole } from "@/proto/minigames/v2/world_pb";
 import { useConnectionStore } from "@/stores/connection";
+import { type AmoebaeMassDisplay } from "@/stores/prefs";
 import { usePrefsStore } from "@/stores/prefs";
 import { useToastStore } from "@/stores/toasts";
 import { useWorldStore } from "@/stores/world";
@@ -27,6 +29,9 @@ const prefs = usePrefsStore();
 const toasts = useToastStore();
 const canvas = ref<InstanceType<typeof WorldCanvas> | null>(null);
 const helpOpen = ref(false);
+const settingsOpen = ref(false);
+const confirmingLeave = ref(false);
+const MASS_CHOICES: readonly AmoebaeMassDisplay[] = ["off", "own"];
 
 const inWorld = computed(() => world.phase === "player" || world.phase === "spectator");
 const watchingText = computed(() => {
@@ -59,6 +64,7 @@ const ICONS = {
   zoomOut: "−",
   leader: "👑",
   share: "🔗",
+  settings: "⚙",
 } as const;
 /** Keycap labels on the death screen's buttons: the same in every language. */
 const KEYS = { respawn: "Enter", watch: "W", leave: "Esc" } as const;
@@ -85,14 +91,30 @@ async function leaveWorld(): Promise<void> {
   void router.push("/");
 }
 
+/** Leaving loses a live cell, so it is asked first; a spectator or an eaten player just goes. */
+function askToLeave(): void {
+  if (world.phase === "player" && !world.isDead) confirmingLeave.value = true;
+  else void leaveWorld();
+}
+
 useBackHandler(() => {
   if (helpOpen.value) helpOpen.value = false;
-  else void leaveWorld();
+  else if (settingsOpen.value) settingsOpen.value = false;
+  else askToLeave();
 });
 
 /** The death screen's buttons from the keyboard: Enter plays again, W watches, Esc leaves. */
 function onDeathKey(event: KeyboardEvent): void {
-  if (!world.isDead || helpOpen.value || event.repeat) return;
+  if (helpOpen.value || event.repeat) return;
+  if (event.key === "Escape" && !world.isDead) {
+    // Esc closes what is open, or asks to leave.
+    event.preventDefault();
+    if (confirmingLeave.value) confirmingLeave.value = false;
+    else if (settingsOpen.value) settingsOpen.value = false;
+    else if (inWorld.value) askToLeave();
+    return;
+  }
+  if (!world.isDead) return;
   if (event.key === "Enter") {
     event.preventDefault();
     void world.respawn();
@@ -128,14 +150,14 @@ onBeforeUnmount(() => {
       "
     >
       <div class="flex min-h-0 flex-1 items-start justify-between gap-3">
-        <div class="pointer-events-auto flex flex-col items-start gap-2">
+        <div class="pointer-events-auto relative flex flex-col items-start gap-2">
           <div class="flex gap-2">
             <button
               type="button"
               class="size-11 rounded-full bg-gray-950/70 text-lg ring-1 ring-white/10 hover:bg-gray-800"
               :aria-label="t.common.back"
               data-testid="world-leave"
-              @click="leaveWorld"
+              @click="askToLeave"
             >
               ←
             </button>
@@ -148,6 +170,41 @@ onBeforeUnmount(() => {
             >
               {{ ICONS.help }}
             </button>
+            <button
+              type="button"
+              class="size-11 rounded-full bg-gray-950/70 text-lg ring-1 ring-white/10 hover:bg-gray-800"
+              :aria-label="t.amoebae.settings.title"
+              :aria-expanded="settingsOpen"
+              data-testid="world-settings"
+              @click="settingsOpen = !settingsOpen"
+            >
+              {{ ICONS.settings }}
+            </button>
+          </div>
+          <div
+            v-if="settingsOpen"
+            class="absolute left-0 top-13 z-10 w-60 max-w-[calc(100vw-1.5rem)] space-y-2 rounded-xl bg-gray-950/90 p-3 text-sm ring-1 ring-white/10"
+            data-testid="world-settings-panel"
+          >
+            <p class="font-semibold">{{ t.amoebae.settings.mass }}</p>
+            <div class="grid grid-cols-2 gap-1" role="radiogroup" :aria-label="t.amoebae.settings.mass">
+              <button
+                v-for="choice in MASS_CHOICES"
+                :key="choice"
+                type="button"
+                role="radio"
+                :aria-checked="prefs.amoebaeMass === choice"
+                class="h-10 rounded-lg px-2"
+                :class="
+                  prefs.amoebaeMass === choice
+                    ? 'bg-emerald-600 font-semibold'
+                    : 'bg-gray-800 hover:bg-gray-700'
+                "
+                @click="prefs.amoebaeMass = choice"
+              >
+                {{ t.amoebae.settings.massChoice[choice] }}
+              </button>
+            </div>
           </div>
           <div
             v-if="world.phase === 'player'"
@@ -283,6 +340,15 @@ onBeforeUnmount(() => {
     </div>
 
     <WorldHelp v-if="helpOpen" @close="helpOpen = false" />
+    <ConfirmDialog
+      v-if="confirmingLeave"
+      :title="t.amoebae.leave.title"
+      :message="t.amoebae.leave.message"
+      :confirm-label="t.common.leave"
+      :cancel-label="t.match.stay"
+      @confirm="leaveWorld"
+      @cancel="confirmingLeave = false"
+    />
   </div>
 
   <template v-else>

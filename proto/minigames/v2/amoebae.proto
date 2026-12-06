@@ -48,6 +48,7 @@ message AmoebaeSnapshot {
   repeated uint32 cell_x = 12;
   repeated uint32 cell_y = 13;
   repeated uint32 cell_radii = 14;
+  repeated uint32 cell_masses = 15;
 
   repeated uint32 food_x = 20;
   repeated uint32 food_y = 21;

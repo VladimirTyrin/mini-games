@@ -23,6 +23,15 @@ export const amoebae: Messages["amoebae"] = {
   protectedHint: "Пока под защитой",
   split: "Деление",
   eject: "Выброс",
+  leave: {
+    title: "Выйти из мира?",
+    message: "Твоя амёба пропадёт.",
+  },
+  settings: {
+    title: "Настройки",
+    mass: "Масса на клетках",
+    massChoice: { off: "Нет", own: "Своя" },
+  },
   died: {
     title: "Тебя съели",
     eatenBy: (name: string) => `Съедено: ${name}`,
@@ -63,7 +72,8 @@ export const amoebae: Messages["amoebae"] = {
     controls: "Управление",
     controlsDesktop:
       "Мышь — направление · Пробел — деление · W — выброс · Когда съели: Enter — играть снова, W — смотреть, Esc — выйти",
-    controlsTouch: "Касайся поля, чтобы плыть · кнопки — деление и выброс",
+    controlsTouch:
+      "Касайся поля, чтобы плыть · двойной тап — деление · тап двумя пальцами — выброс, держи их — выброс подряд · или кнопки",
     gotIt: "Понятно",
   },
   unknownPlayer: "Кто-то",

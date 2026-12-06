@@ -22,6 +22,8 @@ export interface DrawnCell {
   x: number;
   y: number;
   radius: number;
+  /** As the server says, from the newer snapshot. */
+  mass: number;
 }
 
 /** A snapshot and the world tick it shows. */
@@ -130,15 +132,17 @@ export function blend(before: AmoebaeSnapshot, after: AmoebaeSnapshot, alpha: nu
     const x = after.cellX[position] ?? 0;
     const y = after.cellY[position] ?? 0;
     const radius = after.cellRadii[position] ?? 0;
+    const mass = after.cellMasses[position] ?? 0;
     const owner = after.cellOwners[position] ?? 0;
     const was = previous?.get(id);
-    if (was === undefined) return { id, owner, x, y, radius };
+    if (was === undefined) return { id, owner, x, y, radius, mass };
     return {
       id,
       owner,
       x: lerp(before.cellX[was] ?? x, x, alpha),
       y: lerp(before.cellY[was] ?? y, y, alpha),
       radius: lerp(before.cellRadii[was] ?? radius, radius, alpha),
+      mass,
     };
   });
   return {

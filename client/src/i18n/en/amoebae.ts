@@ -24,6 +24,15 @@ export const amoebae = {
   protectedHint: "Protected for a moment",
   split: "Split",
   eject: "Eject",
+  leave: {
+    title: "Leave the world?",
+    message: "Your amoeba will be gone.",
+  },
+  settings: {
+    title: "Settings",
+    mass: "Mass on the cells",
+    massChoice: { off: "Off", own: "Mine" },
+  },
   died: {
     title: "You were eaten",
     eatenBy: (name: string) => `Eaten by ${name}`,
@@ -64,7 +73,8 @@ export const amoebae = {
     controls: "Controls",
     controlsDesktop:
       "Mouse to steer · Space to split · W to eject · Eaten: Enter to play again, W to watch, Esc to leave",
-    controlsTouch: "Touch the field to steer · the buttons to split and eject",
+    controlsTouch:
+      "Touch the field to steer · double tap to split · tap with two fingers to eject, hold them to keep ejecting · or use the buttons",
     gotIt: "Got it",
   },
   unknownPlayer: "Someone",

@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { locale } from "@/i18n";
+import { usePrefsStore } from "@/stores/prefs";
 import { useWorldStore } from "@/stores/world";
 
 import { type ScreenCamera, paint, scaleFor, screenToWorld } from "./renderer";
+import { TouchGestures } from "./touch-gestures";
 
 const world = useWorldStore();
+const prefs = usePrefsStore();
 const canvas = ref<HTMLCanvasElement | null>(null);
 
 /** Steering goes out at most this often, and only when the target moved this far. */
@@ -19,6 +23,13 @@ const DEFAULT_EJECT_EVERY_TICKS = 3;
 const ZOOM_EASE = 6;
 const MIN_FREE_HALF_SIDE = 200;
 const DEFAULT_MAP_SIDE = 6000;
+/**
+ * The canvas starts as sharp as the screen (at most 2×) and gives up resolution when painting
+ * takes longer than this on average: a tablet's big, dense screen costs more to fill than it
+ * shows.
+ */
+const PAINT_BUDGET_MS = 8;
+const PAINT_SAMPLES = 30;
 
 let width = 0;
 let height = 0;
@@ -42,6 +53,27 @@ let ejectSentAt = Number.NEGATIVE_INFINITY;
 
 /** Pointers down, for dragging and pinching the free camera. */
 const touches = new Map<number, { x: number; y: number }>();
+const gestures = new TouchGestures();
+
+let density = Math.min(2, window.devicePixelRatio || 1);
+let paintTotalMs = 0;
+let paintSamples = 0;
+
+/** The roster as plain arrays by slot: the store is reactive, and these run for every cell. */
+let hues: (number | undefined)[] = [];
+let names: string[] = [];
+watch(
+  [() => world.roster, locale],
+  () => {
+    hues = [];
+    names = [];
+    for (const player of world.roster) {
+      hues[player.slot] = player.hue;
+      names[player.slot] = world.nameOf(player.slot);
+    }
+  },
+  { immediate: true },
+);
 
 const mapSide = () => world.rules?.mapSide || DEFAULT_MAP_SIDE;
 
@@ -51,8 +83,6 @@ function resize(): void {
   const box = element.getBoundingClientRect();
   width = box.width;
   height = box.height;
-  // Sharp on dense screens, but not beyond 2×: the fill rate costs more than it shows.
-  const density = Math.min(2, window.devicePixelRatio || 1);
   element.width = Math.round(width * density);
   element.height = Math.round(height * density);
 }
@@ -93,8 +123,7 @@ function draw(now: number): void {
   if (!element || !context) return;
   const seconds = Math.min(0.1, (now - (lastFrameAt || now)) / 1000);
   lastFrameAt = now;
-  const density = element.width / Math.max(1, width);
-  context.setTransform(density, 0, 0, density, 0, 0);
+  context.setTransform(element.width / Math.max(1, width), 0, 0, element.height / Math.max(1, height), 0, 0);
 
   const frame = world.buffer.frameAt(now);
   if (!frame) {
@@ -114,6 +143,9 @@ function draw(now: number): void {
     free.halfSide = Math.max(MIN_FREE_HALF_SIDE, shownHalfSide);
   }
 
+  const ownSlot = world.phase === "player" ? (world.joined?.slot ?? null) : null;
+  const ownMassShown = prefs.amoebaeMass === "own";
+  const paintStarted = performance.now();
   paint(context, {
     frame,
     camera,
@@ -123,12 +155,29 @@ function draw(now: number): void {
     mapSide: mapSide(),
     foodRadius: world.rules?.foodRadius || 9,
     ejectedRadius: world.rules?.ejectedRadius || 35,
-    hueOf: (slot) => world.bySlot.get(slot)?.hue,
-    nameOf: (slot) => world.nameOf(slot),
+    hueOf: (slot) => hues[slot],
+    nameOf: (slot) => names[slot] ?? "",
+    showsMass: (slot) => ownMassShown && slot === ownSlot,
   });
+  measurePaint(performance.now() - paintStarted);
+  // Two fingers held on the field keep ejecting (at the server's pace).
+  if (world.phase === "player" && gestures.ejecting) eject();
 
   sendSteering(now, false);
   sendFreeCamera(now);
+}
+
+function measurePaint(ms: number): void {
+  if (density <= 1) return;
+  paintTotalMs += ms;
+  paintSamples += 1;
+  if (paintSamples < PAINT_SAMPLES) return;
+  if (paintTotalMs / paintSamples > PAINT_BUDGET_MS) {
+    density = Math.max(1, density - 0.5);
+    resize();
+  }
+  paintTotalMs = 0;
+  paintSamples = 0;
 }
 
 function localPoint(event: PointerEvent | WheelEvent): { x: number; y: number } {
@@ -146,7 +195,11 @@ function onPointerDown(event: PointerEvent): void {
   canvas.value?.setPointerCapture(event.pointerId);
   const point = localPoint(event);
   if (world.phase === "player") {
-    pointer = point;
+    if (event.pointerType === "mouse") {
+      pointer = point;
+      return;
+    }
+    fingerDown(event.pointerId, point);
     return;
   }
   touches.set(event.pointerId, point);
@@ -155,8 +208,9 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   const point = localPoint(event);
   if (world.phase === "player") {
-    // A mouse steers by hovering; a finger only while it touches.
-    if (event.pointerType === "mouse" || event.buttons !== 0 || event.pressure > 0) pointer = point;
+    // A mouse steers by hovering; a finger only while it touches, and only the steering one.
+    if (event.pointerType === "mouse") pointer = point;
+    else if (gestures.isSteering(event.pointerId)) pointer = point;
     return;
   }
   const previous = touches.get(event.pointerId);
@@ -180,8 +234,19 @@ function onPointerMove(event: PointerEvent): void {
   touches.set(event.pointerId, point);
 }
 
+function fingerDown(id: number, point: { x: number; y: number }): void {
+  const asked = gestures.down(id, point.x, point.y, performance.now());
+  if (asked === "eject") {
+    eject();
+    return;
+  }
+  pointer = point;
+  if (asked === "split") split();
+}
+
 function onPointerUp(event: PointerEvent): void {
   touches.delete(event.pointerId);
+  if (event.pointerType !== "mouse" && !gestures.up(event.pointerId)) return;
   // The finger is gone: its last point goes out (a quick tap or swipe may not have been sent
   // yet), then the pieces swim on to it instead of chasing the screen point as the camera moves.
   // A mouse keeps steering by hovering.
