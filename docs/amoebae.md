@@ -122,8 +122,9 @@ production it can move to a runtime of its own.
 `crates/server/examples/world_load.rs` plays the world with real WebSocket clients: each signs
 in as a guest, joins as a player, steers the way the app does (20 inputs a second, a new random
 point every 4 s), splits and ejects now and then, plays again a second after being eaten, and
-decodes every frame. `--spectators N` adds spectators with a free camera on the whole map, the
-biggest frames there are. It prints, every 10 s, the frames and bytes received, the gaps between
+decodes every frame; every client has a connection of its own. `--spectators N` adds spectators
+with a free camera on the whole map, the biggest frames there are; `--url wss://...` runs it
+against a deployed server. It prints, every 10 s, the frames and bytes received, the gaps between
 a player's frames and the ping round trip; the server's `world ticks` lines give the tick times.
 
 ```bash
@@ -133,7 +134,7 @@ cargo run -p mg-server --release --example world_load -- --clients 100 --spectat
 ```
 
 Measured on 6 December 2026 on the developer's laptop (Intel Core Ultra 9 275HX, Windows 11),
-server and clients on the same machine, the server with 2 worker threads as in production. CPU
+server and clients on the same machine, the server with 2 worker threads. CPU
 is the server process's, as a share of one core, averaged over 5 s samples; memory is its working
 set (private bytes in brackets).
 
@@ -150,6 +151,43 @@ jumps with whole-map spectators while its median does not. On Windows the gaps b
 come out as 31 and 47 ms in turn (its timers wake in steps of 15.6 ms), 40 ms on average; Linux
 timers have no such steps. New players are small, so even frequent splitting kept the world at
 about 130 cells; the simulation alone with ~1240 cells is in the table above.
+
+Localhost hides the network: no TLS, no nginx, no real send queues. The numbers that count are
+production's. **Production**, 6 December 2026 (build 438, a 1-vCPU KVM with 956 MB of memory, so
+the server runs one worker thread), 100 clients over `wss://` from one machine about 140 ms away,
+150 s (the per-address connection limit and guests were allowed for the run only):
+
+| | Server | nginx (TLS, proxying) |
+|---|---|---|
+| Tick mean / p50 / p99 / max | 1.25 / 1.05 / 3.3–5.5 / 17 ms, no late tick | |
+| Step mean / p99 | 0.16 / 0.6–1.1 ms | |
+| CPU, share of the core | 12 % (idle: 0.5 %) | 13 % |
+| Memory (RSS) | 26 MiB (idle: 8 MiB) | 27 MiB, unchanged |
+
+The machine was 28 % busy (2 % idle), frames went out at ~800 KiB/s (6.5 Mbit/s), every client
+got 25 frames a second with gaps of 40 ms at the median and about 100 ms at p99 (the internet's
+jitter: the server's ticks were on time). Production ticks take about 4 times as long as the
+laptop's, the server's CPU twice as much, and nginx spends as much CPU as the game itself.
+
+**How many players** (the cap of 100 lifted locally; `PlayerSlot` holds up to 65535). The laptop,
+the server on one worker thread as in production:
+
+| Players | Tick mean / p99 | CPU | Memory | Clients' ping p50 / p99 |
+|---|---|---|---|---|
+| 100 | 0.32 / 0.52 ms | 6 % | 28 MiB | 0.4 / 2 ms |
+| 256 | 0.9 / 1.2 ms | 19 % | 64 MiB | 0.7 / 6 ms |
+| 400 | 1.5 / 1.9 ms | 33 % | 97 MiB | 1.1 / 9 ms |
+| 700 | 2.9 / 4.1 ms | 55 % | 207 MiB | 2.9 / 55 ms |
+| 1000 | 5.5 / 9–12 ms, late ticks | 80 % | 370 MiB | 10–30 / 230–750 ms |
+| 1500 | 7.3 / 11–13 ms, late ticks | 90 % (saturated) | 670 MiB | 150 / 550 ms |
+
+The server's CPU grows about linearly (~8 % of the laptop's core per 100 players); latency
+explodes once the single worker is 70–80 % busy, because the world's tick and every connection
+share it. In production the server costs about 12 % per 100 players and nginx about 13 % more
+(per message more than per byte), so the one core is full at roughly 300–350 players and stays
+comfortable up to about 200–250. Memory is not the limit there (~80 MiB at 300). What would raise
+the ceiling: a second vCPU (the server uses `min(cores, 2)` workers, and nginx would get its own),
+then cheaper inputs (they come as JSON, 20 a second per player).
 
 ## Protocol
 

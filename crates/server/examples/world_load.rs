@@ -30,8 +30,6 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 /// The map's side, in world units (`mg_amoebae::tuning::MAP_SIDE`).
 const MAP_SIDE: f64 = 6000.0;
-/// Clients connect this far apart, so the server sees a ramp rather than one burst.
-const CONNECT_EVERY: Duration = Duration::from_millis(30);
 const PING_EVERY: Duration = Duration::from_secs(2);
 const RESPAWN_AFTER: Duration = Duration::from_secs(1);
 /// A player steers towards a new random point this often.
@@ -52,6 +50,9 @@ struct Args {
     seconds: u64,
     #[arg(long, default_value_t = 10)]
     report_secs: u64,
+    /// Clients connect this far apart, so the server sees a ramp rather than one burst.
+    #[arg(long, default_value_t = 30)]
+    connect_every_ms: u64,
     /// The app sends at most 20 a second, while the target moves.
     #[arg(long, default_value_t = 20)]
     inputs_per_second: u32,
@@ -159,7 +160,8 @@ async fn main() {
     let shared = Arc::new(Shared::default());
     let started = Instant::now();
     let everyone = args.clients + args.spectators;
-    let ramp = CONNECT_EVERY * u32::try_from(everyone).unwrap_or(u32::MAX);
+    let connect_every = Duration::from_millis(args.connect_every_ms);
+    let ramp = connect_every * u32::try_from(everyone).unwrap_or(u32::MAX);
     let deadline = started + ramp + Duration::from_secs(args.seconds);
 
     let mut players = Vec::with_capacity(everyone);
@@ -170,7 +172,7 @@ async fn main() {
             Role::Spectator
         };
         let (args, shared) = (Arc::clone(&args), Arc::clone(&shared));
-        let connect_at = started + CONNECT_EVERY * u32::try_from(index).unwrap_or(u32::MAX);
+        let connect_at = started + connect_every * u32::try_from(index).unwrap_or(u32::MAX);
         players.push(tokio::spawn(async move {
             tokio::time::sleep_until(connect_at).await;
             if let Err(error) = play(index, role, &args, &shared, started, deadline).await {
