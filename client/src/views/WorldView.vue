@@ -67,7 +67,7 @@ const ICONS = {
   settings: "⚙",
 } as const;
 /** Keycap labels on the death screen's buttons: the same in every language. */
-const KEYS = { respawn: "Enter", watch: "W", leave: "Esc" } as const;
+const KEYS = { respawn: "Enter", watch: "W", leave: "Esc", eject: "W" } as const;
 
 async function share(): Promise<void> {
   try {
@@ -232,6 +232,10 @@ onBeforeUnmount(() => {
         >
           <span aria-hidden="true" class="text-xl leading-none">{{ ICONS.eject }}</span>
           {{ t.amoebae.eject }}
+          <kbd
+            class="mt-0.5 hidden rounded border border-white/30 px-1 font-mono text-[10px] leading-4 font-normal text-white/85 [@media(hover:hover)_and_(pointer:fine)]:inline-block"
+            >{{ KEYS.eject }}</kbd
+          >
         </button>
         <button
           type="button"
@@ -242,6 +246,10 @@ onBeforeUnmount(() => {
         >
           <span aria-hidden="true" class="text-xl leading-none">{{ ICONS.split }}</span>
           {{ t.amoebae.split }}
+          <kbd
+            class="mt-0.5 hidden rounded border border-white/30 px-1 font-mono text-[10px] leading-4 font-normal text-white/85 [@media(hover:hover)_and_(pointer:fine)]:inline-block"
+            >{{ t.amoebae.spaceKey }}</kbd
+          >
         </button>
       </div>
 

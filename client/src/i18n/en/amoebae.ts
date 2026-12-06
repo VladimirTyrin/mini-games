@@ -25,6 +25,8 @@ export const amoebae = {
   reconnecting: "Connection lost — reconnecting…",
   split: "Split",
   eject: "Eject",
+  /** The space bar, as a key hint on the Split button. */
+  spaceKey: "Space",
   leave: {
     title: "Leave the world?",
     message: "Your amoeba will be gone.",

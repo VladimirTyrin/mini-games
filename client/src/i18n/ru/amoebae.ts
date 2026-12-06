@@ -24,6 +24,7 @@ export const amoebae: Messages["amoebae"] = {
   reconnecting: "Связь потеряна — подключаемся снова…",
   split: "Деление",
   eject: "Выброс",
+  spaceKey: "Пробел",
   leave: {
     title: "Выйти из мира?",
     message: "Твоя амёба пропадёт.",
