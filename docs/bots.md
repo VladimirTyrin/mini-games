@@ -31,7 +31,10 @@ average length: ... ticks
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
   of the game and judges the outcome by a race for the field (every head spreads at once through
   cells that are free by the time it gets there), so it sees a pocket being closed before it is.
-  It plays for points: food first, as long as it stays out of danger. Every Snake bot that is the
+  It plays for points: food first, as long as it stays out of danger. Alone on the field it goes
+  for the nearest food it can eat and still get back to its tail afterwards (played out on a copy
+  of the game), and otherwise heads for its tail the longest way round, which opens the pockets
+  its own body makes: on 12x12 it fills 134–141 of the 141 free cells. Every Snake bot that is the
   last snake standing and ahead claims victory. Against three others of a kind (200 games a row)
   it won 85–87 % against careful bots, 90–94 % against efficient and 99 % against random ones;
   among nine mixed bots on 30x30, 87 %:

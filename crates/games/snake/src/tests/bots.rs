@@ -456,3 +456,72 @@ fn bots_claim_victory_only_when_last_and_ahead() {
         );
     }
 }
+
+/// How a lone strong bot did: what it ate, its longest time without food, when it died.
+struct SoloRun {
+    score: u32,
+    longest_fast: u32,
+    died_at: Option<u32>,
+}
+
+fn solo_run(wall: WallCollisionMode, size: u32, seed: u64, ticks: u32) -> SoloRun {
+    let mut game = new_game(
+        field_settings(size, size, wall, DeadSnakeBehavior::Disappear),
+        &[PlayerSpec::BOT],
+    );
+    let mut bot = Snake::make_bot(BotKind::Strong);
+    let mut rng = CoreRng::new(seed);
+    let mut since_meal = 0;
+    let mut longest_fast = 0;
+    for tick in 0..ticks {
+        if !game.is_running() {
+            return SoloRun {
+                score: game.seats[0].score.get(),
+                longest_fast,
+                died_at: Some(tick),
+            };
+        }
+        let mut budget = Budget::new(Snake::default_bot_budget(BotKind::Strong));
+        if let Some(command) = bot.decide(&game, Slot::new(0), &mut rng, &mut budget) {
+            game.apply_command(Slot::new(0), &command).unwrap();
+        }
+        for event in game.roll_world(&mut rng) {
+            game.apply_world(&event).unwrap();
+        }
+        let score = game.seats[0].score;
+        game.step();
+        since_meal = if game.seats[0].score == score {
+            since_meal + 1
+        } else {
+            0
+        };
+        longest_fast = longest_fast.max(since_meal);
+    }
+    SoloRun {
+        score: game.seats[0].score.get(),
+        longest_fast,
+        died_at: None,
+    }
+}
+
+/// It used to circle round food in a pocket of its own body for good, never eating again.
+#[test]
+fn a_lone_strong_bot_does_not_circle_round_its_food_but_fills_the_field() {
+    for wall in [Death, WrapAround] {
+        for seed in 0..2 {
+            let run = solo_run(wall, 12, seed, 4_000);
+            assert_eq!(run.died_at, None, "{wall:?} seed {seed}");
+            // 144 cells, 3 of them the snake it starts as.
+            assert!(
+                run.score >= 130,
+                "{wall:?} seed {seed}: only {} eaten",
+                run.score
+            );
+            assert!(
+                run.longest_fast < 1_500,
+                "{wall:?} seed {seed}: {} ticks without food",
+                run.longest_fast
+            );
+        }
+    }
+}

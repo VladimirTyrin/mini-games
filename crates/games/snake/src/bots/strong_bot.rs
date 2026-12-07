@@ -1,7 +1,8 @@
 use mg_core::{Bot, Budget, CoreRng, Game, Slot};
 
 use crate::bots::{
-    ClearingTimes, Race, candidate_directions, claim_when_leading, idle_seat, is_safe, turn_towards,
+    ClearingTimes, Race, candidate_directions, claim_when_leading, idle_seat, is_safe, solo_move,
+    turn_towards,
 };
 use crate::game::Snake;
 use crate::io::Command;
@@ -51,6 +52,11 @@ impl Bot<Snake> for StrongBot {
             return Some(claim);
         }
         let seat = idle_seat(game, me)?;
+        if living_rivals(game, me).next().is_none()
+            && let Some(direction) = solo_move(game, me, seat, rng, budget)
+        {
+            return turn_towards(seat, direction);
+        }
         let head = seat.head()?;
         let near = nearest_rivals(game, me, head);
         let usual_moves: Vec<RivalMove> = living_rivals(game, me)

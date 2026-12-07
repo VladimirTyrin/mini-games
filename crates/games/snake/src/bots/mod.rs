@@ -5,7 +5,9 @@ mod clearing_times;
 mod efficient_bot;
 mod race;
 mod random_bot;
+mod solo_plan;
 mod strong_bot;
+mod timed_paths;
 
 pub use bot_kind::BotKind;
 pub(crate) use bot_moves::{
@@ -16,4 +18,6 @@ pub(crate) use clearing_times::ClearingTimes;
 pub(crate) use efficient_bot::EfficientBot;
 pub(crate) use race::Race;
 pub(crate) use random_bot::RandomBot;
+pub(crate) use solo_plan::solo_move;
 pub(crate) use strong_bot::StrongBot;
+pub(crate) use timed_paths::TimedPaths;
