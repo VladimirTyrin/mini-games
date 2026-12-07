@@ -8,6 +8,7 @@ import {
 import type { CanvasSize } from "@/render/use-canvas";
 
 import {
+  borderShifts,
   type CellPosition,
   type FieldSize,
   type GridCell,
@@ -263,24 +264,6 @@ function headingAlong(line: readonly CentrelinePoint[]): number | null {
   const back = line.find((point) => point.fromTail <= head.fromTail - HEAD_LOOKBACK) ?? line.at(-1) ?? head;
   if (Math.hypot(head.x - back.x, head.y - back.y) < 1e-3) return null;
   return Math.atan2(head.y - back.y, head.x - back.x);
-}
-
-/** Offsets (in cells) of the copies of a line that overlap the field. */
-function borderShifts(points: readonly CellPosition[], field: FieldSize): CellPosition[] {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const minX = Math.min(...xs) - 1;
-  const maxX = Math.max(...xs) + 1;
-  const minY = Math.min(...ys) - 1;
-  const maxY = Math.max(...ys) + 1;
-  const shifts: CellPosition[] = [];
-  for (const x of [-field.width, 0, field.width]) {
-    for (const y of [-field.height, 0, field.height]) {
-      if (maxX + x > 0 && minX + x < field.width && maxY + y > 0 && minY + y < field.height)
-        shifts.push({ x, y });
-    }
-  }
-  return shifts;
 }
 
 /** How far back along the body (cells) the head takes its heading from. */

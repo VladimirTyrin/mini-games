@@ -83,3 +83,24 @@ export function wrappedCopies(position: CellPosition, field: FieldSize): CellPos
   if (position.y + 1 > field.height) ys.push(position.y - field.height);
   return xs.flatMap((x) => ys.map((y) => ({ x, y })));
 }
+
+/**
+ * Offsets (in cells) of the copies of a line through `points` that show on the field. A line
+ * unwrapped across a wrap-around border runs on past the edge, as far as the snake went round
+ * the field in one direction: a long one, several fields away (copies only one field away left
+ * whole stretches of it undrawn).
+ */
+export function borderShifts(points: readonly CellPosition[], field: FieldSize): CellPosition[] {
+  const shifts = new Map<string, CellPosition>();
+  // A cell either way of each point: the body's width and the head stick out that far at most.
+  for (const point of points) {
+    for (const dx of [-1, 0, 1]) {
+      for (const dy of [-1, 0, 1]) {
+        const x = -Math.floor((point.x + dx) / field.width) * field.width || 0;
+        const y = -Math.floor((point.y + dy) / field.height) * field.height || 0;
+        shifts.set(`${x},${y}`, { x, y });
+      }
+    }
+  }
+  return [...shifts.values()];
+}
