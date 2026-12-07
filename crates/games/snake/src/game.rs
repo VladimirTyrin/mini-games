@@ -51,8 +51,9 @@ impl Snake {
         }
     }
 
-    /// Every match is played until its last snake dies, or until the last snake standing claims
-    /// victory: a table of several first marks the snake that outlives the others.
+    /// Every match is played until its last snake dies, until the last snake standing claims
+    /// victory, or until the field is filled: a table of several first marks the snake that
+    /// outlives the others.
     pub(crate) fn check_end(&mut self, reason: DeathReason) {
         let mut alive = Slot::all(self.seats.len())
             .zip(&self.seats)
@@ -68,7 +69,7 @@ impl Snake {
         }
     }
 
-    fn finish(&mut self, cause: EndCause) {
+    pub(crate) fn finish(&mut self, cause: EndCause) {
         let winners = if self.seats.len() > 1 {
             self.best_totals()
         } else {
@@ -273,7 +274,11 @@ impl Game for Snake {
             return Status::InProgress;
         };
         let kind = if self.seats.len() == 1 {
-            OutcomeKind::Defeat
+            if end.cause == EndCause::FieldFilled {
+                OutcomeKind::Victory
+            } else {
+                OutcomeKind::Defeat
+            }
         } else if end.winners.is_empty() {
             OutcomeKind::Draw
         } else {

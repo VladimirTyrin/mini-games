@@ -144,13 +144,16 @@ message SnakeSeatView {
 }
 
 message SnakeGameEnd {
-  // Reason of the last death, which ended the match; UNSPECIFIED when victory was claimed.
+  // Reason of the last death, which ended the match; UNSPECIFIED when victory was claimed or the
+  // field was filled.
   SnakeDeathReason reason = 1;
   // Seats with the best score plus survival bonus, dead or alive. Empty for a draw (every seat on
   // the best) and for solo matches.
   repeated uint32 winner_slots = 2;
   // The last snake standing ended the match while alive.
   bool victory_claimed = 3;
+  // No free cell and no food was left, so no food could ever appear again.
+  bool field_filled = 4;
 }
 
 // Why a command is refused. Carried in `Refusal`; the client words each value.

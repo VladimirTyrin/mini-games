@@ -71,5 +71,6 @@ export const snake = {
     pointsAndBonus: (points: number, bonus: number) => `${points} + ${bonus}`,
     bonusFor: (bonus: number) => `+${bonus} to the snake that outlived the others`,
     victoryClaimed: "The last snake finished the match while ahead",
+    fieldFilled: "The field is full",
   },
 };

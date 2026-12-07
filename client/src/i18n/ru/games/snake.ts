@@ -74,5 +74,6 @@ export const snake: Messages["games"]["snake"] = {
     pointsAndBonus: (points, bonus) => `${points} + ${bonus}`,
     bonusFor: (bonus) => `+${bonus} змейке, которая пережила остальных`,
     victoryClaimed: "Последняя змейка завершила матч, когда была впереди",
+    fieldFilled: "Поле заполнено",
   },
 };

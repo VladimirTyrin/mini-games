@@ -228,3 +228,97 @@ fn finished_games_are_frozen() {
     assert!(game.roll_world(&mut CoreRng::new(1)).is_empty());
     assert_eq!(game.state_hash(), before);
 }
+
+/// Every cell of a 10x10 field in one winding line, row by row.
+fn winding_field() -> Vec<crate::Point> {
+    (0..10u16)
+        .flat_map(|row| {
+            let columns: Vec<u16> = if row % 2 == 0 {
+                (0..10).collect()
+            } else {
+                (0..10).rev().collect()
+            };
+            columns.into_iter().map(move |column| point(column, row))
+        })
+        .collect()
+}
+
+fn small_field(players: &[PlayerSpec]) -> Snake {
+    new_game(
+        field_settings(
+            10,
+            10,
+            WallCollisionMode::Death,
+            DeadSnakeBehavior::StayOnField,
+        ),
+        players,
+    )
+}
+
+#[test]
+fn a_lone_snake_that_fills_the_field_wins() {
+    let mut game = small_field(&[HUMAN]);
+    let cells = winding_field();
+    arrange(&mut game, &[(cells[1..].to_vec(), Left)]);
+    put_food(&mut game, cells[0]);
+    let before = game.state_hash();
+    game.step();
+    assert_eq!(
+        game.end,
+        Some(GameEnd {
+            cause: EndCause::FieldFilled,
+            winners: vec![],
+        })
+    );
+    assert_ne!(game.state_hash(), before);
+    assert_eq!(outcome(&game).kind, OutcomeKind::Victory);
+    assert_eq!(outcome(&game).scores, [1]);
+    assert!(game.seats[0].is_alive());
+}
+
+#[test]
+fn a_full_field_with_food_left_on_it_plays_on() {
+    let mut game = new_game(
+        crate::RawSettings {
+            max_food_count: 2,
+            ..field_settings(
+                10,
+                10,
+                WallCollisionMode::Death,
+                DeadSnakeBehavior::StayOnField,
+            )
+        },
+        &[HUMAN],
+    );
+    let cells = winding_field();
+    arrange(&mut game, &[(cells[2..].to_vec(), Left)]);
+    put_food(&mut game, cells[0]);
+    put_food(&mut game, cells[1]);
+    game.step();
+    assert_eq!(game.status(), Status::InProgress, "one apple still to eat");
+    game.step();
+    assert_eq!(outcome(&game).kind, OutcomeKind::Victory);
+}
+
+#[test]
+fn a_field_filled_round_a_dead_snake_ends_on_the_best_total() {
+    let mut game = small_field(&humans(2));
+    let cells = winding_field();
+    arrange(
+        &mut game,
+        &[(cells[1..50].to_vec(), Left), (cells[50..].to_vec(), Up)],
+    );
+    game.seats[1].score = Score::new(20);
+    game.drop_player(Slot::new(1));
+    put_food(&mut game, cells[0]);
+    game.step();
+    assert_eq!(
+        game.end,
+        Some(GameEnd {
+            cause: EndCause::FieldFilled,
+            winners: vec![Slot::new(1)],
+        })
+    );
+    assert_eq!(outcome(&game).kind, OutcomeKind::Winner);
+    assert_eq!(outcome(&game).scores, [11, 20]);
+}

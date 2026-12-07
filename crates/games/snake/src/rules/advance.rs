@@ -2,7 +2,7 @@ use mg_core::Slot;
 
 use crate::game::Snake;
 use crate::model::{CellContent, Point, SeatState};
-use crate::rules::{DeathReason, MovePlan};
+use crate::rules::{DeathReason, EndCause, MovePlan};
 
 impl Snake {
     /// All heads move at once:
@@ -117,6 +117,9 @@ impl Snake {
         }
         if let Some(reason) = first_death {
             self.check_end(reason);
+        }
+        if self.is_running() && self.food.is_empty() && self.grid.empty_cell_count() == 0 {
+            self.finish(EndCause::FieldFilled);
         }
     }
 }

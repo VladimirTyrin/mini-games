@@ -276,11 +276,14 @@ fn game_end_to_wire(end: &GameEnd) -> proto::SnakeGameEnd {
     proto::SnakeGameEnd {
         reason: match end.cause {
             EndCause::LastDeath(reason) => death_reason_to_wire(reason),
-            EndCause::VictoryClaimed => proto::SnakeDeathReason::Unspecified,
+            EndCause::VictoryClaimed | EndCause::FieldFilled => {
+                proto::SnakeDeathReason::Unspecified
+            }
         }
         .into(),
         winner_slots: end.winners.iter().copied().map(slot_to_wire).collect(),
         victory_claimed: end.cause == EndCause::VictoryClaimed,
+        field_filled: end.cause == EndCause::FieldFilled,
     }
 }
 

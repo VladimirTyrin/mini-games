@@ -23,6 +23,7 @@ import { snakeSurvivalBonus } from "@/wasm/core";
       The last snake left plays on for points. Once it is ahead, it can end the match with
       <b>{{ t.games.snake.board.claimVictory }}</b>.
     </li>
+    <li>When snakes fill the whole field and no apple is left, the match ends. Alone, that's a win.</li>
   </ul>
   <h3>Your snake</h3>
   <p>

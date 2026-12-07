@@ -63,6 +63,7 @@ export const snakePlugin: GamePlugin = {
     const bonus = view.game.value.snakes.find((seat) => seat.survivalBonus > 0)?.survivalBonus;
     const parts = [
       view.game.value.end.victoryClaimed ? texts.victoryClaimed : null,
+      view.game.value.end.fieldFilled ? texts.fieldFilled : null,
       bonus === undefined ? null : texts.bonusFor(bonus),
     ].filter((part) => part !== null);
     return parts.length > 0 ? parts.join(" · ") : null;
