@@ -1,7 +1,12 @@
-use mg_core::{Awaiting, CoreRng, Game, Outcome, OutcomeKind, PlayerSpec, Slot, Status};
+use mg_core::{
+    Awaiting, CommandError, CoreRng, Game, Outcome, OutcomeKind, PlayerSpec, Slot, Status, Viewer,
+};
 
 use super::support::{arrange, field_settings, humans, line, new_game, point, put_food};
-use crate::{DeadSnakeBehavior, DeathReason, Direction, GameEnd, Snake, WallCollisionMode};
+use crate::{
+    Command, DeadSnakeBehavior, DeathReason, Direction, EndCause, GameEnd, Refusal, Score, Snake,
+    WallCollisionMode,
+};
 
 use Direction::{Down, Left, Right, Up};
 
@@ -44,6 +49,7 @@ fn solo_game_ends_with_defeat_when_the_snake_dies() {
     put_food(&mut game, point(head.x, head.y - 1));
     game.step();
     assert_eq!(game.status(), Status::InProgress);
+    assert_eq!(game.view(Viewer::Spectator).victory_claimable_by, None);
     arrange(&mut game, &[(line(point(1, 0), Down, 3), Up)]);
     game.step();
     assert_eq!(
@@ -57,7 +63,7 @@ fn solo_game_ends_with_defeat_when_the_snake_dies() {
     assert_eq!(
         game.end,
         Some(GameEnd {
-            reason: DeathReason::WallCollision,
+            cause: EndCause::LastDeath(DeathReason::WallCollision),
             winners: vec![],
         })
     );
@@ -65,63 +71,97 @@ fn solo_game_ends_with_defeat_when_the_snake_dies() {
 }
 
 #[test]
-fn last_snake_standing_wins() {
+fn the_last_snake_standing_gets_the_bonus_and_plays_on() {
     let mut game = game(&humans(2));
     doom_seat_zero(&mut game);
     game.step();
-    assert_eq!(outcome(&game).kind, OutcomeKind::Winner);
-    assert_eq!(outcome(&game).winners, [Slot::new(1)]);
-}
-
-#[test]
-fn simultaneous_last_deaths_are_a_draw() {
-    let mut game = game(&humans(2));
-    arrange(
-        &mut game,
-        &[
-            (line(point(4, 5), Left, 3), Right),
-            (line(point(6, 5), Right, 3), Left),
-        ],
+    assert_eq!(game.status(), Status::InProgress);
+    let view = game.view(Viewer::Spectator);
+    assert_eq!(view.victory_claimable_by, Some(Slot::new(1)));
+    game.seats[0].score = Score::new(10);
+    assert_eq!(
+        game.view(Viewer::Spectator).victory_claimable_by,
+        None,
+        "level on points"
     );
-    game.step();
-    assert_eq!(outcome(&game).kind, OutcomeKind::Draw);
-    assert!(outcome(&game).winners.is_empty());
+    assert_eq!(view.snakes[0].survival_bonus, Score::ZERO);
+    assert_eq!(view.snakes[1].survival_bonus, crate::SURVIVAL_BONUS);
 }
 
 #[test]
-fn surviving_bots_win_once_the_last_human_dies() {
-    let mut game = game(&[HUMAN, BOT, BOT]);
-    doom_seat_zero(&mut game);
-    game.step();
+fn a_dead_leader_beats_a_survivor_behind_it() {
+    let mut game = game(&humans(2));
+    game.seats[0].score = Score::new(15);
+    game.seats[1].score = Score::new(3);
+    game.drop_player(Slot::new(0));
+    game.drop_player(Slot::new(1));
     assert_eq!(
         outcome(&game),
         Outcome {
             kind: OutcomeKind::Winner,
-            winners: vec![Slot::new(1), Slot::new(2)],
-            scores: vec![0, 0, 0],
+            winners: vec![Slot::new(0)],
+            scores: vec![15, 13],
         }
     );
+}
+
+#[test]
+fn the_bonus_counts_after_the_survivor_dies() {
+    let mut game = game(&humans(2));
+    game.seats[0].score = Score::new(12);
+    game.seats[1].score = Score::new(3);
+    game.drop_player(Slot::new(0));
+    game.seats[1].score = Score::new(5);
+    game.drop_player(Slot::new(1));
+    assert_eq!(outcome(&game).winners, [Slot::new(1)]);
+    assert_eq!(outcome(&game).scores, [12, 15]);
+}
+
+#[test]
+fn the_last_snake_standing_may_claim_victory() {
+    let mut game = game(&humans(3));
+    game.seats[0].score = Score::new(5);
+    game.drop_player(Slot::new(0));
+    game.drop_player(Slot::new(1));
+    game.apply_command(Slot::new(2), &Command::ClaimVictory)
+        .unwrap();
     assert_eq!(
         game.end,
         Some(GameEnd {
-            reason: DeathReason::WallCollision,
-            winners: vec![Slot::new(1), Slot::new(2)],
+            cause: EndCause::VictoryClaimed,
+            winners: vec![Slot::new(2)],
         })
     );
+    assert_eq!(outcome(&game).scores, [5, 0, 10]);
+    assert!(game.seats[2].is_alive());
 }
 
 #[test]
-fn a_sole_surviving_bot_wins_once_the_last_human_dies() {
-    let mut game = game(&[HUMAN, BOT]);
-    doom_seat_zero(&mut game);
-    game.step();
-    assert_eq!(outcome(&game).kind, OutcomeKind::Winner);
-    assert_eq!(outcome(&game).winners, [Slot::new(1)]);
+fn only_the_last_snake_standing_ahead_may_claim_victory() {
+    let refused = |game: &mut Snake, slot: u8| {
+        let before = game.state_hash();
+        assert_eq!(
+            game.apply_command(Slot::new(slot), &Command::ClaimVictory),
+            Err(CommandError::Illegal(Refusal::NotWinningYet)),
+            "seat {slot}"
+        );
+        assert_eq!(game.state_hash(), before);
+    };
+    refused(&mut self::game(&[HUMAN]), 0);
+    let mut game = game(&humans(3));
+    refused(&mut game, 0);
+    game.drop_player(Slot::new(0));
+    refused(&mut game, 1);
+    game.drop_player(Slot::new(1));
+    refused(&mut game, 0);
+    refused(&mut game, 1);
+    game.seats[0].score = Score::new(10);
+    refused(&mut game, 2);
 }
 
 #[test]
-fn humans_and_bots_dying_together_is_a_draw() {
-    let mut game = game(&[HUMAN, BOT]);
+fn simultaneous_last_deaths_give_nobody_the_bonus() {
+    let mut game = game(&humans(2));
     arrange(
         &mut game,
         &[
@@ -132,14 +172,30 @@ fn humans_and_bots_dying_together_is_a_draw() {
     game.step();
     assert_eq!(outcome(&game).kind, OutcomeKind::Draw);
     assert!(outcome(&game).winners.is_empty());
+    assert_eq!(outcome(&game).scores, [0, 0]);
 }
 
 #[test]
-fn bots_only_tables_play_on_until_one_is_left() {
-    let mut game = game(&[BOT, BOT, BOT]);
-    doom_seat_zero(&mut game);
-    game.step();
-    assert_eq!(game.status(), Status::InProgress);
+fn equal_best_totals_share_the_win() {
+    let mut game = game(&humans(3));
+    game.seats[0].score = Score::new(13);
+    game.seats[1].score = Score::new(2);
+    game.seats[2].score = Score::new(3);
+    for slot in [0, 1, 2] {
+        game.drop_player(Slot::new(slot));
+    }
+    assert_eq!(outcome(&game).kind, OutcomeKind::Winner);
+    assert_eq!(outcome(&game).winners, [Slot::new(0), Slot::new(2)]);
+}
+
+#[test]
+fn tables_play_on_after_their_humans_are_out() {
+    for players in [vec![HUMAN, BOT, BOT], vec![BOT, BOT, BOT]] {
+        let mut game = game(&players);
+        doom_seat_zero(&mut game);
+        game.step();
+        assert_eq!(game.status(), Status::InProgress, "{players:?}");
+    }
 }
 
 #[test]
@@ -147,10 +203,12 @@ fn dropping_a_player_kills_its_snake() {
     let mut game = game(&humans(2));
     game.drop_player(Slot::new(1));
     assert_eq!(game.seats[1].death, Some(DeathReason::PlayerDisconnected));
+    assert_eq!(game.status(), Status::InProgress);
+    game.drop_player(Slot::new(0));
     assert_eq!(
         game.end,
         Some(GameEnd {
-            reason: DeathReason::PlayerDisconnected,
+            cause: EndCause::LastDeath(DeathReason::PlayerDisconnected),
             winners: vec![Slot::new(0)],
         })
     );
@@ -164,6 +222,7 @@ fn dropping_a_player_kills_its_snake() {
 fn finished_games_are_frozen() {
     let mut game = game(&humans(2));
     game.drop_player(Slot::new(1));
+    game.drop_player(Slot::new(0));
     let before = game.state_hash();
     game.step();
     assert!(game.roll_world(&mut CoreRng::new(1)).is_empty());

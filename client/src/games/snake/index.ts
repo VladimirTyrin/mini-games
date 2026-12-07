@@ -43,6 +43,8 @@ export const snakePlugin: GamePlugin = {
         return t.games.snake.bots.random;
       case SnakeBotKind.CAREFUL:
         return t.games.snake.bots.careful;
+      case SnakeBotKind.STRONG:
+        return t.games.snake.bots.strong;
       default:
         return t.games.snake.bots.efficient;
     }
@@ -54,5 +56,21 @@ export const snakePlugin: GamePlugin = {
     get touch() {
       return t.games.snake.controls.touch;
     },
+  },
+  describeEnd(view) {
+    if (view.game.case !== "snake" || !view.game.value.end) return null;
+    const texts = t.games.snake.result;
+    const bonus = view.game.value.snakes.find((seat) => seat.survivalBonus > 0)?.survivalBonus;
+    const parts = [
+      view.game.value.end.victoryClaimed ? texts.victoryClaimed : null,
+      bonus === undefined ? null : texts.bonusFor(bonus),
+    ].filter((part) => part !== null);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  },
+  scoreNote(view, slot) {
+    if (view.game.case !== "snake") return null;
+    const seat = view.game.value.snakes[slot];
+    if (!seat || seat.survivalBonus === 0) return null;
+    return t.games.snake.result.pointsAndBonus(seat.score, seat.survivalBonus);
   },
 };

@@ -12,6 +12,12 @@ pub(crate) fn idle_seat(game: &Snake, me: Slot) -> Option<&SeatState> {
         .filter(|seat| game.is_running() && seat.is_alive() && seat.queued_turns.is_empty())
 }
 
+/// Ends the match as soon as the bot may claim victory (last standing and ahead); one that is
+/// behind plays on to catch up.
+pub(crate) fn claim_when_leading(game: &Snake, me: Slot) -> Option<Command> {
+    (game.victory_claimable_by() == Some(me)).then_some(Command::ClaimVictory)
+}
+
 /// Not leaving the field in `Death` mode and not entering a solid body. The own tail counts as
 /// free (it always vacates: food never lies on a body, so the snake cannot be growing into it);
 /// other tails do not, since their owner may grow. Head-on risks are ignored.

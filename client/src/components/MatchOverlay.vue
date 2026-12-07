@@ -20,6 +20,8 @@ const props = defineProps<{
   controller: MatchController;
   /** Why the match ended, from the game ("Crushed by a falling crate"). */
   endReason?: string | null;
+  /** How a seat's score is made up, from the game ("12 + 10"), shown before it. */
+  scoreNote?: (slot: number) => string | null;
   /** The score of the matches played again at this table, this one included. */
   series?: MatchSeries | null;
 }>();
@@ -195,7 +197,12 @@ async function voteDrop(slot: number): Promise<void> {
               >({{ t.common.you }})</span
             >
           </span>
-          <span v-if="showsMatchScores" class="font-mono">{{ score }}</span>
+          <span v-if="showsMatchScores" class="font-mono">
+            <span v-if="scoreNote?.(slot)" class="text-xs text-gray-400">{{
+              t.match.result.scoreMadeUpOf(scoreNote?.(slot) ?? "")
+            }}</span>
+            {{ score }}
+          </span>
           <span v-if="shownSeries" class="min-w-8 text-right font-mono font-semibold">{{
             shownSeries.wins[slot] ?? 0
           }}</span>

@@ -25,9 +25,20 @@ average length: ... ticks
 ```
 
 - `--bots` lists one built-in bot per seat in slot order (names: the game's bot kinds, e.g.
-  `minimax`, `random` for TicTacToe, `efficient`, `random`, `careful` for Snake: Careful also keeps
-  off cells another head may enter and out of pockets shorter than itself, and breaks ties at
-  random, so two of them cannot mirror each other forever).
+  `minimax`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+  also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
+  ties at random, so two of them cannot mirror each other forever).
+- Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
+  of the game and judges the outcome by a race for the field (every head spreads at once through
+  cells that are free by the time it gets there), so it sees a pocket being closed before it is.
+  It plays for points: food first, as long as it stays out of danger. Every Snake bot that is the
+  last snake standing and ahead claims victory. Against three others of a kind (200 games a row)
+  it won 85–87 % against careful bots, 90–94 % against efficient and 99 % against random ones;
+  among nine mixed bots on 30x30, 87 %:
+
+  ```bash
+  cargo run --release -p mg-arena -- --game snake --bots strong,careful,careful,careful --games 200
+  ```
 - Results depend only on `--seed`: game `i` uses a seed derived from the base seed and `i`, so
   `--threads N` changes speed, not results.
 - `--settings-json` takes protobuf JSON of `GameSettings`; the default is the game's own

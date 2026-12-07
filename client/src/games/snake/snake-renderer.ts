@@ -7,7 +7,7 @@ import {
 import type { CanvasSize } from "@/render/use-canvas";
 
 import { type CellPosition, type FieldSize, type GridCell, sameCell, wrappedCopies } from "./snake-geometry";
-import { DEAD_SNAKE_COLOR, type RgbColor, cssColor, snakeColor, tintedBySprite } from "./snake-palette";
+import { type RgbColor, cssColor, deadSnakeColor, snakeColor, tintedBySprite } from "./snake-palette";
 import { type CentrelinePoint, sampleCentreline } from "./snake-centreline";
 import { type Crash, crashesOf } from "./snake-crash";
 import { type SnakeBodyPath, snakeBodyPath } from "./snake-path";
@@ -37,7 +37,7 @@ const BORDER_COLOR = "#3f8a5a";
 const YOU_RING_MS = 5_000;
 const FOOD_COLOR = "#ef4444";
 const YOU_RING_COLOR = "rgb(255 255 255 / 0.85)";
-/** A snake flashes this colour in the tick it crashes, then turns grey. */
+/** A snake flashes this colour in the tick it crashes, then fades to a dim version of its own. */
 const CRASH_FLASH: RgbColor = { red: 248, green: 72, blue: 72 };
 const CRASH_FILL = "#ef4444";
 const CRASH_OUTLINE = "#450a0a";
@@ -190,8 +190,8 @@ function drawSnake(frame: Frame, seat: SnakeSeatView): void {
   const color = seat.alive
     ? snakeColor(seat.slot)
     : previousSeat?.alive
-      ? mixed(CRASH_FLASH, DEAD_SNAKE_COLOR, scene.progress)
-      : DEAD_SNAKE_COLOR;
+      ? mixed(CRASH_FLASH, deadSnakeColor(seat.slot), scene.progress)
+      : deadSnakeColor(seat.slot);
   // Sampled once: the copies across a wrap-around border are the same line, shifted.
   const line = sampleCentreline(path.points);
   context.save();

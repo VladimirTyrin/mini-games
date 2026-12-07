@@ -25,6 +25,8 @@ export const refusals: Messages["refusals"] = {
     [SnakeRefusal.UNSPECIFIED]: "Так нельзя",
     [SnakeRefusal.ALREADY_HEADING_THAT_WAY]: "Змейка уже ползёт туда",
     [SnakeRefusal.CANNOT_REVERSE]: "Змейка не может повернуть назад",
+    [SnakeRefusal.NOT_WINNING_YET]:
+      "Завершить матч может только последняя змейка, когда она впереди по очкам",
   },
   tictactoe: {
     [TicTacToeRefusal.UNSPECIFIED]: "Так нельзя",

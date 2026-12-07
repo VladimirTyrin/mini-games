@@ -100,8 +100,14 @@ fn dead_snakes_and_finished_games_refuse_turns() {
         Err(CommandError::NotPlaying)
     );
     game.drop_player(Slot::new(1));
+    // The last snake standing plays on.
     assert_eq!(
         game.apply_command(Slot::new(2), &Command::Turn(Direction::Left)),
+        Ok(())
+    );
+    game.drop_player(Slot::new(2));
+    assert_eq!(
+        game.apply_command(Slot::new(2), &Command::Turn(Direction::Right)),
         Err(CommandError::GameOver)
     );
 }

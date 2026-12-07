@@ -56,6 +56,10 @@ const endReason = computed(() => {
   const view = controller.value?.current.value?.view;
   return view ? (plugin.value?.describeEnd?.(view) ?? null) : null;
 });
+const scoreNote = (slot: number) => {
+  const view = controller.value?.current.value?.view;
+  return view ? (plugin.value?.scoreNote?.(view, slot) ?? null) : null;
+};
 
 onMounted(() => {
   if (!controller.value) void router.replace("/");
@@ -358,6 +362,7 @@ function again(): void {
         :key="controllerKey"
         :controller="controller"
         :end-reason="endReason"
+        :score-note="scoreNote"
         :series="match.series"
         @leave="leave"
         @replay="match.saveReplay(plugin?.title ?? t.match.title)"

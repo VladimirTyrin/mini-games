@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { t } from "@/i18n";
+import { snakeSurvivalBonus } from "@/wasm/core";
 </script>
 
 <template>
   <h3>Goal</h3>
-  <p>Grow the longest snake and stay alive. With others on the field, the last snake left wins.</p>
+  <p>
+    Score the most points. Each apple is a point, and the snake that outlives all the others gets
+    {{ snakeSurvivalBonus() }} more. The best total wins, even if its snake has crashed by then.
+  </p>
   <h3>Rules</h3>
   <ul>
     <li>Your snake never stops: you only choose where it turns. It cannot turn straight back.</li>
@@ -15,6 +19,10 @@ import { t } from "@/i18n";
     </li>
     <li>Two heads meeting head-on both crash.</li>
     <li>When you are out, you can watch the others to the end.</li>
+    <li>
+      The last snake left plays on for points. Once it is ahead, it can end the match with
+      <b>{{ t.games.snake.board.claimVictory }}</b>.
+    </li>
   </ul>
   <h3>Your snake</h3>
   <p>

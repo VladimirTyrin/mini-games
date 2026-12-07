@@ -28,6 +28,7 @@ export const refusals = {
     [SnakeRefusal.UNSPECIFIED]: "That is not allowed",
     [SnakeRefusal.ALREADY_HEADING_THAT_WAY]: "Already heading that way",
     [SnakeRefusal.CANNOT_REVERSE]: "A snake cannot turn back",
+    [SnakeRefusal.NOT_WINNING_YET]: "Only the last snake, once ahead on points, can finish the match",
   } satisfies Record<SnakeRefusal, string>,
   tictactoe: {
     [TicTacToeRefusal.UNSPECIFIED]: "That is not allowed",

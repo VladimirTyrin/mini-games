@@ -45,6 +45,8 @@ enum SnakeBotKind {
   SNAKE_BOT_KIND_RANDOM = 2;
   // Efficient, keeping off cells another head may enter and out of pockets too small.
   SNAKE_BOT_KIND_CAREFUL = 3;
+  // Tries its moves against the nearest rivals' and races them for the field.
+  SNAKE_BOT_KIND_STRONG = 4;
 }
 
 // Ranges are enforced by the game: sizes 10..=100, max food 1..=50, spawn chance 1..=1000 per
@@ -63,6 +65,7 @@ message SnakeSettings {
 message SnakeCommand {
   oneof command {
     SnakeTurn turn = 1;
+    SnakeClaimVictory claim_victory = 2;
   }
 }
 
@@ -70,6 +73,10 @@ message SnakeCommand {
 message SnakeTurn {
   SnakeDirection direction = 1;
 }
+
+// Ends the match at once, won. Only the last snake standing at a table of several may, while its
+// score with the survival bonus leads (SnakeView.victory_claimable_by).
+message SnakeClaimVictory {}
 
 message SnakeWorldEvent {
   oneof event {
@@ -100,6 +107,9 @@ message SnakeView {
   SnakeGameEnd end = 11;
   // Where dead snakes crashed, worked out by the rules for showing it.
   repeated SnakeCrash crashes = 12;
+  // The seat that may end the match now, won, with SnakeClaimVictory: the last snake standing,
+  // alive and ahead on points with its bonus.
+  optional uint32 victory_claimable_by = 13;
 }
 
 // A crash point in half cells, so a cell's centre and the edge between two cells are both whole:
@@ -126,21 +136,27 @@ message SnakeSeatView {
   // UNSPECIFIED while alive.
   SnakeDeathReason death_reason = 7;
   uint32 score = 8;
+  // Added to the score of the snake that outlived all the others; the best score with it wins.
+  uint32 survival_bonus = 9;
 }
 
 message SnakeGameEnd {
-  // Reason of the death that ended the match.
+  // Reason of the last death, which ended the match; UNSPECIFIED when victory was claimed.
   SnakeDeathReason reason = 1;
-  // Seats alive when a multi-seat match ended: the sole survivor, or every bot that outlived the
-  // last human. Empty for a draw and for solo matches.
+  // Seats with the best score plus survival bonus, dead or alive. Empty for a draw (every seat on
+  // the best) and for solo matches.
   repeated uint32 winner_slots = 2;
+  // The last snake standing ended the match while alive.
+  bool victory_claimed = 3;
 }
 
-// Why a turn is refused. Carried in `Refusal`; the client words each value.
+// Why a command is refused. Carried in `Refusal`; the client words each value.
 enum SnakeRefusal {
   SNAKE_REFUSAL_UNSPECIFIED = 0;
   // The snake already heads that way (after its queued turns).
   SNAKE_REFUSAL_ALREADY_HEADING_THAT_WAY = 1;
   // A snake cannot turn back onto itself.
   SNAKE_REFUSAL_CANNOT_REVERSE = 2;
+  // Only the last snake standing, alive and ahead on points with its bonus, may claim victory.
+  SNAKE_REFUSAL_NOT_WINNING_YET = 3;
 }

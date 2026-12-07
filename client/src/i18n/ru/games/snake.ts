@@ -12,6 +12,7 @@ export const snake: Messages["games"]["snake"] = {
   bots: {
     random: "Случайный бот",
     careful: "Осторожный бот",
+    strong: "Сильный бот",
     efficient: "Жадный бот",
   },
   controls: {
@@ -49,6 +50,9 @@ export const snake: Messages["games"]["snake"] = {
   board: {
     watching: "Ты зритель",
     outWatching: "Ты вне игры — смотришь за остальными",
+    lastBehind: (bonus) => `Твоя змейка пережила остальных: +${bonus}. Ешь, чтобы выйти вперёд`,
+    lastAhead: "Ты впереди: заверши матч, чтобы победить, или играй дальше за очки",
+    claimVictory: "Завершить и победить",
     up: "Вверх",
     left: "Влево",
     down: "Вниз",
@@ -64,5 +68,11 @@ export const snake: Messages["games"]["snake"] = {
     crashedHeadOn: "лоб в лоб",
     left: "вне игры",
     out: "вне игры",
+    bonus: (bonus) => `+${bonus}`,
+  },
+  result: {
+    pointsAndBonus: (points, bonus) => `${points} + ${bonus}`,
+    bonusFor: (bonus) => `+${bonus} змейке, которая пережила остальных`,
+    victoryClaimed: "Последняя змейка завершила матч, когда была впереди",
   },
 };

@@ -110,12 +110,22 @@ fn view_carries_seats_food_and_end() {
     else {
         panic!("not a snake view");
     };
+    assert_eq!(view.end, None, "the last snake standing plays on");
+    assert_eq!(view.victory_claimable_by, Some(0));
+    game.apply_command(Slot::new(0), &Command::ClaimVictory)
+        .unwrap();
+    let Some(proto::game_view::Game::Snake(view)) =
+        Snake::view_to_wire(&game.view(Viewer::Player(Slot::new(0)))).game
+    else {
+        panic!("not a snake view");
+    };
     assert_eq!((view.field_width, view.field_height), (15, 15));
     assert_eq!(view.you, Some(0));
     assert_eq!(view.food, [proto::SnakePoint { x: 0, y: 0 }]);
     assert_eq!(view.snakes.len(), 2);
     let human = &view.snakes[0];
     assert!(human.alive && !human.is_bot);
+    assert_eq!(human.survival_bonus, 10);
     assert_eq!(human.body.len(), 3);
     assert_eq!(human.queued_turns, [i32::from(proto::SnakeDirection::Left)]);
     let bot = &view.snakes[1];
@@ -126,19 +136,20 @@ fn view_carries_seats_food_and_end() {
     );
     let end = view.end.expect("match ended");
     assert_eq!(end.winner_slots, [0]);
-    assert_eq!(
-        end.reason,
-        i32::from(proto::SnakeDeathReason::PlayerDisconnected)
-    );
+    assert!(end.victory_claimed);
+    assert_eq!(end.reason, i32::from(proto::SnakeDeathReason::Unspecified));
+    assert_eq!(view.victory_claimable_by, None);
 }
 
 #[test]
-fn view_end_lists_every_surviving_bot_as_a_winner() {
+fn view_end_names_the_best_totals_and_the_last_death() {
     let players = [PlayerSpec::HUMAN, PlayerSpec::BOT, PlayerSpec::BOT];
     let mut game = Snake::new(&Settings::default(), &players).unwrap();
-    game.drop_player(Slot::new(0));
+    for slot in [0, 1, 2] {
+        game.drop_player(Slot::new(slot));
+    }
     let Status::Finished(outcome) = game.status() else {
-        panic!("the match must end once no human is left");
+        panic!("the match must end once every snake is dead");
     };
     assert_eq!(outcome.kind, OutcomeKind::Winner);
     let Some(proto::game_view::Game::Snake(view)) =
@@ -147,9 +158,24 @@ fn view_end_lists_every_surviving_bot_as_a_winner() {
         panic!("not a snake view");
     };
     let end = view.end.expect("match ended");
-    assert_eq!(end.winner_slots, [1, 2]);
+    assert_eq!(
+        end.winner_slots,
+        [2],
+        "the last snake standing has the bonus"
+    );
+    assert!(!end.victory_claimed);
+    assert_eq!(
+        end.reason,
+        i32::from(proto::SnakeDeathReason::PlayerDisconnected)
+    );
     let outcome_winners: Vec<u32> = outcome.winners.iter().copied().map(slot_to_wire).collect();
     assert_eq!(end.winner_slots, outcome_winners);
+}
+
+#[test]
+fn claim_victory_round_trips() {
+    let wire = Snake::command_to_wire(&Command::ClaimVictory);
+    assert_eq!(Snake::command_from_wire(&wire), Ok(Command::ClaimVictory));
 }
 
 #[test]
@@ -264,7 +290,7 @@ fn malformed_bot_kinds_are_rejected() {
         Err(WireError::Missing("bot_kind"))
     );
     assert_eq!(
-        Snake::bot_kind_from_wire(&snake_kind(4)),
+        Snake::bot_kind_from_wire(&snake_kind(5)),
         Err(WireError::UnknownEnumValue("bot_kind"))
     );
     let other_game = proto::BotKind {

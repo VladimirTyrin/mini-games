@@ -4,8 +4,8 @@ use mg_core::{
 };
 
 use crate::io::{Command, WorldEvent};
-use crate::model::{CellContent, Direction, Field, Grid, Point, SeatState, StepCount};
-use crate::rules::{DeathReason, GameEnd, Refusal, start_body};
+use crate::model::{CellContent, Direction, Field, Grid, Point, Score, SeatState, StepCount};
+use crate::rules::{DeathReason, EndCause, GameEnd, Refusal, SURVIVAL_BONUS, start_body};
 use crate::settings::{DeadSnakeBehavior, FoodSpawnPermille, MAX_SEATS, MIN_SEATS, Settings};
 use crate::view::{SnakeView, View, crashes};
 
@@ -22,6 +22,9 @@ pub struct Snake {
     pub(crate) food: Vec<Point>,
     pub(crate) grid: Grid,
     pub(crate) steps: StepCount,
+    /// The snake that outlived all the others (at a table of several), set the tick it did and
+    /// kept after it dies: it has the survival bonus and may claim victory while alive.
+    pub(crate) last_standing: Option<Slot>,
     pub(crate) end: Option<GameEnd>,
 }
 
@@ -48,36 +51,75 @@ impl Snake {
         }
     }
 
-    /// Single seat: over when it dies. Several seats: over when at most one snake is alive, or
-    /// when the table had humans and none of them is alive (bots alone would play forever); the
-    /// survivors win, so a human who dies before several bots sees a defeat, not a draw.
+    /// Every match is played until its last snake dies, or until the last snake standing claims
+    /// victory: a table of several first marks the snake that outlives the others.
     pub(crate) fn check_end(&mut self, reason: DeathReason) {
-        let alive: Vec<Slot> = Slot::all(self.seats.len())
+        let mut alive = Slot::all(self.seats.len())
             .zip(&self.seats)
             .filter(|(_, seat)| seat.is_alive())
-            .map(|(slot, _)| slot)
-            .collect();
-        let had_humans = self
-            .seats
-            .iter()
-            .any(|seat| seat.player == PlayerKind::Human);
-        let humans_alive = self
-            .seats
-            .iter()
-            .any(|seat| seat.player == PlayerKind::Human && seat.is_alive());
-        let over = if self.seats.len() == 1 {
-            alive.is_empty()
-        } else {
-            alive.len() <= 1 || (had_humans && !humans_alive)
-        };
-        if over {
-            let winners = if self.seats.len() > 1 {
-                alive
-            } else {
-                Vec::new()
-            };
-            self.end = Some(GameEnd { reason, winners });
+            .map(|(slot, _)| slot);
+        let first_alive = alive.next();
+        let several_alive = alive.next().is_some();
+        if self.seats.len() > 1 && self.last_standing.is_none() && !several_alive {
+            self.last_standing = first_alive;
         }
+        if first_alive.is_none() {
+            self.finish(EndCause::LastDeath(reason));
+        }
+    }
+
+    fn finish(&mut self, cause: EndCause) {
+        let winners = if self.seats.len() > 1 {
+            self.best_totals()
+        } else {
+            Vec::new()
+        };
+        self.end = Some(GameEnd { cause, winners });
+    }
+
+    /// The seats on the best total; none when every seat is on it (a draw).
+    fn best_totals(&self) -> Vec<Slot> {
+        let totals: Vec<Score> = Slot::all(self.seats.len())
+            .map(|slot| self.total(slot))
+            .collect();
+        let Some(&best) = totals.iter().max() else {
+            return Vec::new();
+        };
+        if totals.iter().all(|&total| total == best) {
+            return Vec::new();
+        }
+        Slot::all(totals.len())
+            .zip(totals)
+            .filter(|&(_, total)| total == best)
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+
+    pub(crate) fn survival_bonus(&self, slot: Slot) -> Score {
+        if self.last_standing == Some(slot) {
+            SURVIVAL_BONUS
+        } else {
+            Score::ZERO
+        }
+    }
+
+    /// Score plus survival bonus: what decides the winner.
+    pub(crate) fn total(&self, slot: Slot) -> Score {
+        self.seat(slot).map_or(Score::ZERO, |seat| {
+            seat.score.plus(self.survival_bonus(slot))
+        })
+    }
+
+    /// The last snake standing, alive and ahead of every other total: claiming then wins.
+    pub(crate) fn victory_claimable_by(&self) -> Option<Slot> {
+        self.last_standing.filter(|&slot| {
+            let mine = self.total(slot);
+            self.is_running()
+                && self.seat(slot).is_some_and(SeatState::is_alive)
+                && Slot::all(self.seats.len())
+                    .filter(|&other| other != slot)
+                    .all(|other| self.total(other) < mine)
+        })
     }
 }
 
@@ -135,6 +177,7 @@ impl Game for Snake {
             food: Vec::with_capacity(usize::from(max_food_count)),
             grid,
             steps: StepCount::ZERO,
+            last_standing: None,
             end: None,
         })
     }
@@ -159,6 +202,13 @@ impl Game for Snake {
             .ok_or(CommandError::NotPlaying)?;
         match *command {
             Command::Turn(direction) => seat.queue_turn(direction),
+            Command::ClaimVictory => {
+                if self.victory_claimable_by() != Some(slot) {
+                    return Err(CommandError::Illegal(Refusal::NotWinningYet));
+                }
+                self.finish(EndCause::VictoryClaimed);
+                Ok(())
+            }
         }
     }
 
@@ -232,10 +282,8 @@ impl Game for Snake {
         Status::Finished(Outcome {
             kind,
             winners: end.winners.clone(),
-            scores: self
-                .seats
-                .iter()
-                .map(|seat| i64::from(seat.score.get()))
+            scores: Slot::all(self.seats.len())
+                .map(|slot| i64::from(self.total(slot).get()))
                 .collect(),
         })
     }
@@ -259,6 +307,7 @@ impl Game for Snake {
                     queued_turns: seat.queued_turns.clone(),
                     death: seat.death,
                     score: seat.score,
+                    survival_bonus: self.survival_bonus(slot),
                 })
                 .collect(),
             food: self.food.clone(),
@@ -267,6 +316,7 @@ impl Game for Snake {
                 Viewer::Spectator => None,
             },
             end: self.end.clone(),
+            victory_claimable_by: self.victory_claimable_by(),
             crashes: crashes(self.field, &self.seats),
         }
     }
@@ -299,10 +349,11 @@ impl Game for Snake {
         for &food in &self.food {
             hash_point(hasher, food);
         }
+        hasher.u8(self.last_standing.map_or(u8::MAX, Slot::get));
         match &self.end {
             None => hasher.u8(0),
             Some(end) => {
-                hasher.u8(end.reason.hash_code());
+                hasher.u8(end.cause.hash_code());
                 hasher.length(end.winners.len());
                 for winner in &end.winners {
                     hasher.u8(winner.get());

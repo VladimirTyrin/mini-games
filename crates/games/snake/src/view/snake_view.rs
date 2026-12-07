@@ -16,10 +16,17 @@ pub struct SnakeView {
     /// `None` while alive.
     pub death: Option<DeathReason>,
     pub score: Score,
+    /// [`crate::SURVIVAL_BONUS`] for the snake that outlived all the others, otherwise zero.
+    pub survival_bonus: Score,
 }
 
 impl SnakeView {
     pub fn is_alive(&self) -> bool {
         self.death.is_none()
+    }
+
+    /// What decides the winner.
+    pub fn total(&self) -> Score {
+        self.score.plus(self.survival_bonus)
     }
 }

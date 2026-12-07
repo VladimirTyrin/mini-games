@@ -40,6 +40,8 @@ export const match = {
     replaySavedBeforeEnd: "The match goes no further in this file: it was saved before the end.",
     stoppedByServer: "The server stopped this match. No replay is kept.",
     scoreColumn: "Score",
+    /** Before a score: "12 + 10 =" 22. */
+    scoreMadeUpOf: (parts: string) => `${parts} =`,
     winsColumn: "Wins",
     watchAgain: "Watch again",
     enterKey: "Enter",

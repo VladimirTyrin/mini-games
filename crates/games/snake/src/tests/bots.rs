@@ -87,6 +87,8 @@ fn boxed_in_bots_keep_their_direction() {
         point(5, 4),
         point(4, 4),
         point(4, 5),
+        // Its tail one further, so the cell to our left stays taken when it moves.
+        point(4, 6),
     ];
     arrange(
         &mut game,
@@ -291,4 +293,166 @@ fn ticks_until_abreast_careful_snakes_eat(seed: u64) -> Option<u32> {
         assert!(game.is_running(), "seed {seed}: a snake crashed");
     }
     None
+}
+
+/// The careful bot's trap: food in a pocket smaller than the snake with two ways in, one of
+/// which a rival is about to take. Counting the free cells now, the pocket is open; a tick later
+/// it may hold ten cells for a snake of twelve.
+#[test]
+fn strong_does_not_go_into_a_pocket_a_rival_may_close() {
+    let mut game = new_game(
+        crate::RawSettings {
+            max_food_count: 2,
+            ..field_settings(10, 10, Death, DeadSnakeBehavior::StayOnField)
+        },
+        &[PlayerSpec::BOT; 3],
+    );
+    let mut me = line(point(2, 5), Up, 6);
+    me.extend(line(point(3, 0), Right, 6));
+    let mut rival = line(point(0, 4), Up, 5);
+    rival.extend(line(point(1, 0), Down, 4));
+    // A dead body walls the pocket (x 0..=2, y 7..=9) in, leaving (2, 6) and (0, 6) open.
+    let mut wall = vec![point(1, 6)];
+    wall.extend(line(point(3, 6), Down, 4));
+    arrange(&mut game, &[(me, Down), (rival, Down), (wall, Down)]);
+    game.seats[2].death = Some(crate::DeathReason::SnakeCollision);
+    put_food(&mut game, point(2, 8));
+    assert_eq!(
+        decide(BotKind::Careful, &game, 1),
+        None,
+        "careful goes down for the food"
+    );
+    // Straight down, into (2, 6), is the trap; either side leaves a way out.
+    for seed in 0..20 {
+        assert_ne!(decide(BotKind::Strong, &game, seed), None, "seed {seed}");
+    }
+}
+
+/// Plays `kinds` (one per seat) on `settings` until one snake is left or 3000 ticks pass: the
+/// winner's seat, if any.
+fn last_snake_standing(settings: crate::RawSettings, kinds: &[BotKind], seed: u64) -> Option<Slot> {
+    let settings = <crate::Settings as mg_core::GameSettings>::parse(settings).unwrap();
+    let bots = Slot::all(kinds.len())
+        .zip(kinds)
+        .map(|(slot, &kind)| mg_core::BotSeat {
+            slot,
+            bot: Snake::make_bot(kind),
+            budget_nodes: Snake::default_bot_budget(kind),
+        })
+        .collect();
+    let players = vec![PlayerSpec::BOT; kinds.len()];
+    let mut authority = mg_core::Authority::<Snake>::new(&settings, &players, seed, bots).unwrap();
+    for _ in 0..3000 {
+        authority.run_bots();
+        authority.seal_frame();
+        if authority.game().status().is_finished() {
+            break;
+        }
+    }
+    assert_eq!(authority.rejected_bot_commands(), 0);
+    authority
+        .game()
+        .end
+        .as_ref()
+        .and_then(|end| end.winners.first().copied())
+}
+
+/// One strong bot among three others of a kind (careful, efficient, random), in every seat in
+/// turn, on both kinds of field: it should win far more than its fair quarter.
+#[test]
+fn strong_beats_crowds_of_other_bots() {
+    let fields = [
+        field_settings(15, 15, WrapAround, DeadSnakeBehavior::Disappear),
+        crate::RawSettings {
+            max_food_count: 2,
+            ..field_settings(20, 20, Death, DeadSnakeBehavior::StayOnField)
+        },
+    ];
+    for rival in [BotKind::Careful, BotKind::Efficient, BotKind::Random] {
+        let mut strong_wins = 0;
+        let mut games = 0;
+        for (field_number, settings) in (0u64..).zip(fields) {
+            for seed in 0..8u64 {
+                let strong_slot = Slot::new(u8::try_from(seed % 4).unwrap());
+                let kinds: Vec<BotKind> = Slot::all(4)
+                    .map(|slot| {
+                        if slot == strong_slot {
+                            BotKind::Strong
+                        } else {
+                            rival
+                        }
+                    })
+                    .collect();
+                let winner = last_snake_standing(settings, &kinds, 100 * field_number + seed);
+                games += 1;
+                if winner == Some(strong_slot) {
+                    strong_wins += 1;
+                }
+            }
+        }
+        assert!(
+            strong_wins * 3 >= games * 2,
+            "against {rival:?}: strong won {strong_wins} of {games}"
+        );
+    }
+}
+
+/// Alone and behind on points, it eats until its score with the survival bonus leads, then ends
+/// the match; it does not circle forever.
+#[test]
+fn a_lone_strong_bot_eats_until_it_leads_then_claims_victory() {
+    let mut game = game(WrapAround, 2);
+    game.seats[1].score = crate::Score::new(15);
+    game.drop_player(Slot::new(1));
+    let mut bot = Snake::make_bot(BotKind::Strong);
+    let mut rng = CoreRng::new(3);
+    for _ in 0..1000 {
+        if !game.is_running() {
+            break;
+        }
+        let mut budget = Budget::new(Snake::default_bot_budget(BotKind::Strong));
+        if let Some(command) = bot.decide(&game, Slot::new(0), &mut rng, &mut budget) {
+            game.apply_command(Slot::new(0), &command).unwrap();
+        }
+        for event in game.roll_world(&mut rng) {
+            game.apply_world(&event).unwrap();
+        }
+        game.step();
+    }
+    assert_eq!(
+        game.end,
+        Some(crate::GameEnd {
+            cause: crate::EndCause::VictoryClaimed,
+            winners: vec![Slot::new(0)],
+        })
+    );
+    assert_eq!(game.seats[0].score.get(), 6);
+}
+
+#[test]
+fn bots_claim_victory_only_when_last_and_ahead() {
+    for kind in Snake::BOT_KINDS.iter().copied() {
+        let mut game = game(WrapAround, 3);
+        game.seats[1].score = crate::Score::new(10);
+        game.drop_player(Slot::new(1));
+        assert_eq!(decide(kind, &game, 1), decide(kind, &game, 1), "{kind:?}");
+        assert_ne!(
+            decide(kind, &game, 1),
+            Some(Command::ClaimVictory),
+            "{kind:?}: two snakes still alive"
+        );
+        game.drop_player(Slot::new(2));
+        // 0 + 10 against 10: level is not ahead.
+        assert_ne!(
+            decide(kind, &game, 1),
+            Some(Command::ClaimVictory),
+            "{kind:?}: level"
+        );
+        game.seats[0].score = crate::Score::new(1);
+        assert_eq!(
+            decide(kind, &game, 1),
+            Some(Command::ClaimVictory),
+            "{kind:?}: ahead"
+        );
+    }
 }

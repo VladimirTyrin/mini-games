@@ -18,10 +18,23 @@ const SEAT_COLORS: readonly RgbColor[] = [
   { red: 180, green: 83, blue: 9 },
 ];
 
-export const DEAD_SNAKE_COLOR: RgbColor = { red: 128, green: 128, blue: 128 };
+const FALLBACK_COLOR: RgbColor = { red: 128, green: 128, blue: 128 };
+
+// A dead snake keeps a faded, darker version of its seat colour, so it is still clear whose it
+// was: halfway to its own grey, then darkened.
+const DEAD_SATURATION = 0.5;
+const DEAD_BRIGHTNESS = 0.75;
 
 export function snakeColor(slot: number): RgbColor {
-  return SEAT_COLORS[slot % SEAT_COLORS.length] ?? DEAD_SNAKE_COLOR;
+  return SEAT_COLORS[slot % SEAT_COLORS.length] ?? FALLBACK_COLOR;
+}
+
+export function deadSnakeColor(slot: number): RgbColor {
+  const color = snakeColor(slot);
+  const grey = 0.3 * color.red + 0.59 * color.green + 0.11 * color.blue;
+  const faded = (channel: number) =>
+    Math.round((grey + (channel - grey) * DEAD_SATURATION) * DEAD_BRIGHTNESS);
+  return { red: faded(color.red), green: faded(color.green), blue: faded(color.blue) };
 }
 
 export function cssColor(color: RgbColor): string {

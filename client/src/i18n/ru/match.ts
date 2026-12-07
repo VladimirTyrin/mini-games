@@ -40,6 +40,7 @@ export const match: Messages["match"] = {
     replaySavedBeforeEnd: "Дальше в этом файле ничего нет: его сохранили, когда матч ещё шёл.",
     stoppedByServer: "Сервер остановил этот матч. Повтор не сохранён.",
     scoreColumn: "Очки",
+    scoreMadeUpOf: (parts) => `${parts} =`,
     winsColumn: "Победы",
     watchAgain: "Смотреть снова",
     enterKey: "Enter",

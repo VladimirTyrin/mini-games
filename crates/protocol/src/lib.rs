@@ -26,7 +26,7 @@ mod wire_game;
 mod wire_refusal;
 
 pub use frame_codec::{frame_from_wire, frame_to_wire, slot_from_wire, slot_to_wire};
-pub use games::{sea_battle_fill_fleet, sea_battle_fleet_draft_hints};
+pub use games::{sea_battle_fill_fleet, sea_battle_fleet_draft_hints, snake_survival_bonus};
 pub use outcome_codec::outcome_to_wire;
 use refusal_codec::malformed_refusal;
 pub use refusal_codec::{common_refusal, refusal_to_wire};

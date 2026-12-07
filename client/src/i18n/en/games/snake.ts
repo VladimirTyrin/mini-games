@@ -10,6 +10,7 @@ export const snake = {
   bots: {
     random: "Random bot",
     careful: "Careful bot",
+    strong: "Strong bot",
     efficient: "Efficient bot",
   },
   controls: {
@@ -47,6 +48,9 @@ export const snake = {
   board: {
     watching: "Watching",
     outWatching: "You're out — watching the others",
+    lastBehind: (bonus: number) => `You outlived the others: +${bonus}. Eat to take the lead`,
+    lastAhead: "You're ahead: finish to win, or play on for more",
+    claimVictory: "Finish and win",
     up: "Up",
     left: "Left",
     down: "Down",
@@ -61,5 +65,11 @@ export const snake = {
     crashedHeadOn: "crashed head-on",
     left: "left",
     out: "out",
+    bonus: (bonus: number) => `+${bonus}`,
+  },
+  result: {
+    pointsAndBonus: (points: number, bonus: number) => `${points} + ${bonus}`,
+    bonusFor: (bonus: number) => `+${bonus} to the snake that outlived the others`,
+    victoryClaimed: "The last snake finished the match while ahead",
   },
 };

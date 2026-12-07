@@ -13,6 +13,10 @@ impl Score {
         self.0
     }
 
+    pub(crate) const fn plus(self, other: Score) -> Score {
+        Score(self.0.saturating_add(other.0))
+    }
+
     pub(crate) fn increment(&mut self) {
         self.0 = self.0.saturating_add(1);
     }

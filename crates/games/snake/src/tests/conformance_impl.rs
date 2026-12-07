@@ -237,4 +237,4 @@ fn golden_scripted_hash() {
     assert_eq!(conformance::scripted_hash(&setup, 2024), GOLDEN_HASH);
 }
 
-const GOLDEN_HASH: u64 = 0xA9C8_E5DA_80F7_804E;
+const GOLDEN_HASH: u64 = 0x00C3_4F99_8D69_88D3;

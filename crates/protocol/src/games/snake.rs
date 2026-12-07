@@ -1,7 +1,7 @@
 use mg_core::PlayerKind;
 use mg_snake::{
-    BotKind, Command, DeadSnakeBehavior, DeathReason, Direction, GameEnd, Point, RawSettings,
-    Refusal, Snake, SnakeView, View, WallCollisionMode, WorldEvent,
+    BotKind, Command, DeadSnakeBehavior, DeathReason, Direction, EndCause, GameEnd, Point,
+    RawSettings, Refusal, Snake, SnakeView, View, WallCollisionMode, WorldEvent,
 };
 
 use crate::proto;
@@ -56,6 +56,9 @@ impl WireGame for Snake {
             proto::snake_command::Command::Turn(turn) => {
                 Ok(Command::Turn(direction_from_wire(turn.direction)?))
             }
+            proto::snake_command::Command::ClaimVictory(proto::SnakeClaimVictory {}) => {
+                Ok(Command::ClaimVictory)
+            }
         }
     }
 
@@ -64,6 +67,9 @@ impl WireGame for Snake {
             Command::Turn(direction) => proto::snake_command::Command::Turn(proto::SnakeTurn {
                 direction: direction_to_wire(direction).into(),
             }),
+            Command::ClaimVictory => {
+                proto::snake_command::Command::ClaimVictory(proto::SnakeClaimVictory {})
+            }
         };
         proto::GameCommand {
             game: Some(proto::game_command::Game::Snake(proto::SnakeCommand {
@@ -114,6 +120,7 @@ impl WireGame for Snake {
                 food: view.food.iter().copied().map(point_to_wire).collect(),
                 you: view.you.map(slot_to_wire),
                 end: view.end.as_ref().map(game_end_to_wire),
+                victory_claimable_by: view.victory_claimable_by.map(slot_to_wire),
                 crashes: view
                     .crashes
                     .iter()
@@ -129,6 +136,11 @@ impl WireGame for Snake {
     }
 }
 
+/// Points the last snake standing gets on top of its score (for texts that explain the rule).
+pub fn snake_survival_bonus() -> u32 {
+    mg_snake::SURVIVAL_BONUS.get()
+}
+
 impl WireBots for Snake {
     fn bot_kind_from_wire(kind: &proto::BotKind) -> Result<BotKind, WireError> {
         let kind = match kind.game.as_ref().ok_or(WireError::Missing("game"))? {
@@ -139,6 +151,7 @@ impl WireBots for Snake {
             Ok(proto::SnakeBotKind::Efficient) => Ok(BotKind::Efficient),
             Ok(proto::SnakeBotKind::Random) => Ok(BotKind::Random),
             Ok(proto::SnakeBotKind::Careful) => Ok(BotKind::Careful),
+            Ok(proto::SnakeBotKind::Strong) => Ok(BotKind::Strong),
             Ok(proto::SnakeBotKind::Unspecified) => Err(WireError::Missing("bot_kind")),
             Err(_) => Err(WireError::UnknownEnumValue("bot_kind")),
         }
@@ -149,6 +162,7 @@ impl WireBots for Snake {
             BotKind::Efficient => proto::SnakeBotKind::Efficient,
             BotKind::Random => proto::SnakeBotKind::Random,
             BotKind::Careful => proto::SnakeBotKind::Careful,
+            BotKind::Strong => proto::SnakeBotKind::Strong,
         };
         proto::BotKind {
             game: Some(proto::bot_kind::Game::Snake(kind.into())),
@@ -253,13 +267,19 @@ fn seat_view_to_wire(snake: &SnakeView) -> proto::SnakeSeatView {
             .map_or(proto::SnakeDeathReason::Unspecified, death_reason_to_wire)
             .into(),
         score: snake.score.get(),
+        survival_bonus: snake.survival_bonus.get(),
     }
 }
 
 fn game_end_to_wire(end: &GameEnd) -> proto::SnakeGameEnd {
     proto::SnakeGameEnd {
-        reason: death_reason_to_wire(end.reason).into(),
+        reason: match end.cause {
+            EndCause::LastDeath(reason) => death_reason_to_wire(reason),
+            EndCause::VictoryClaimed => proto::SnakeDeathReason::Unspecified,
+        }
+        .into(),
         winner_slots: end.winners.iter().copied().map(slot_to_wire).collect(),
+        victory_claimed: end.cause == EndCause::VictoryClaimed,
     }
 }
 
@@ -268,6 +288,7 @@ impl WireRefusal for Refusal {
         let refusal = match self {
             Refusal::AlreadyHeadingThatWay => proto::SnakeRefusal::AlreadyHeadingThatWay,
             Refusal::CannotReverse => proto::SnakeRefusal::CannotReverse,
+            Refusal::NotWinningYet => proto::SnakeRefusal::NotWinningYet,
             Refusal::FoodCapReached | Refusal::FoodCellNotEmpty => return malformed_refusal(),
         };
         proto::refusal::Reason::Snake(refusal.into())
@@ -278,6 +299,7 @@ impl WireRefusal for Refusal {
             proto::SnakeRefusal::Unspecified => return None,
             proto::SnakeRefusal::AlreadyHeadingThatWay => Refusal::AlreadyHeadingThatWay,
             proto::SnakeRefusal::CannotReverse => Refusal::CannotReverse,
+            proto::SnakeRefusal::NotWinningYet => Refusal::NotWinningYet,
         })
     }
 }

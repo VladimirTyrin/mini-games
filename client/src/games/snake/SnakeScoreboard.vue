@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { SnakeDeathReason, type SnakeView } from "@/proto/minigames/v2/snake_pb";
 
 import { crashesOf } from "./snake-crash";
-import { DEAD_SNAKE_COLOR, cssColor, snakeColor } from "./snake-palette";
+import { cssColor, deadSnakeColor, snakeColor } from "./snake-palette";
 
 const props = defineProps<{ view: SnakeView; seatNames: readonly string[]; status: string }>();
 
@@ -33,7 +33,10 @@ const headOnSlots = computed(
 
 const entries = computed(() =>
   [...props.view.snakes]
-    .sort((first, second) => second.score - first.score || first.slot - second.slot)
+    .sort(
+      (first, second) =>
+        second.score + second.survivalBonus - (first.score + first.survivalBonus) || first.slot - second.slot,
+    )
     .map((seat) => ({
       slot: seat.slot,
       name: props.seatNames[seat.slot] ?? t.match.player(seat.slot + 1),
@@ -46,7 +49,8 @@ const entries = computed(() =>
           ? t.games.snake.scoreboard.crashedHeadOn
           : deathNoteOf(seat.deathReason),
       score: seat.score,
-      color: cssColor(seat.alive ? snakeColor(seat.slot) : DEAD_SNAKE_COLOR),
+      bonus: seat.survivalBonus > 0 ? t.games.snake.scoreboard.bonus(seat.survivalBonus) : "",
+      color: cssColor(seat.alive ? snakeColor(seat.slot) : deadSnakeColor(seat.slot)),
     })),
 );
 </script>
@@ -73,6 +77,7 @@ const entries = computed(() =>
         </span>
         <span class="font-mono font-semibold" :class="entry.alive ? 'text-emerald-300' : 'text-gray-500'">
           {{ entry.score }}
+          <span v-if="entry.bonus" class="text-xs text-amber-300">{{ entry.bonus }}</span>
         </span>
       </li>
     </ol>

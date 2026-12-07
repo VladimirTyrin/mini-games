@@ -34,10 +34,17 @@ const mySeat = computed(() => {
   return slot === null ? undefined : view.value?.snakes[slot];
 });
 const canSteer = computed(() => mySeat.value?.alive === true && !view.value?.end);
+/** The core says when the last snake standing is ahead and may end the match, won. */
+const canClaimVictory = computed(
+  () => props.controller.mySlot !== null && view.value?.victoryClaimableBy === props.controller.mySlot,
+);
 const status = computed(() => {
   if (!view.value || view.value.end) return "";
   if (props.controller.mySlot === null) return t.games.snake.board.watching;
-  return mySeat.value?.alive === false ? t.games.snake.board.outWatching : "";
+  if (mySeat.value?.alive === false) return t.games.snake.board.outWatching;
+  if (canClaimVictory.value) return t.games.snake.board.lastAhead;
+  const bonus = mySeat.value?.survivalBonus ?? 0;
+  return bonus > 0 ? t.games.snake.board.lastBehind(bonus) : "";
 });
 
 const { invalidate } = useCanvas(
@@ -77,6 +84,13 @@ function turn(direction: SnakeDirection): void {
   // Real-time input: a refused turn (full queue, reversing) is simply dropped.
   void props.controller
     .submit({ game: { case: "snake", value: { command: { case: "turn", value: { direction } } } } })
+    .catch(() => undefined);
+}
+
+function claimVictory(): void {
+  if (!canClaimVictory.value || props.controller.isHeld()) return;
+  void props.controller
+    .submit({ game: { case: "snake", value: { command: { case: "claimVictory", value: {} } } } })
     .catch(() => undefined);
 }
 
@@ -122,6 +136,14 @@ useSwipe(container, { swipe: (direction) => turn(SWIPE_DIRECTIONS[direction]) },
     </div>
     <div class="flex shrink-0 flex-col gap-2 landscape:w-60 landscape:gap-3 landscape:[contain:size]">
       <SnakeScoreboard v-if="view" :view="view" :seat-names="seatNames" :status="status" />
+      <button
+        v-if="canClaimVictory"
+        data-testid="snake-claim-victory"
+        class="min-h-11 rounded-xl bg-emerald-600 px-4 py-2 font-semibold"
+        @click="claimVictory"
+      >
+        {{ t.games.snake.board.claimVictory }}
+      </button>
       <SnakeControls
         v-if="controller.mySlot !== null"
         class="hidden max-md:grid pointer-coarse:grid landscape:mt-auto"

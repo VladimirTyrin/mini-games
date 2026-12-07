@@ -1,6 +1,6 @@
 use mg_core::{Bot, HasBots};
 
-use crate::bots::{CarefulBot, EfficientBot, RandomBot};
+use crate::bots::{CarefulBot, EfficientBot, RandomBot, StrongBot};
 use crate::game::Snake;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -11,18 +11,27 @@ pub enum BotKind {
     Random,
     /// Efficient, but keeps off cells another head may enter and out of pockets too small.
     Careful,
+    /// Tries its moves against the nearest rivals' and races them for the field (see
+    /// `StrongBot`).
+    Strong,
 }
 
 impl HasBots for Snake {
     type BotKind = BotKind;
 
-    const BOT_KINDS: &'static [BotKind] = &[BotKind::Efficient, BotKind::Random, BotKind::Careful];
+    const BOT_KINDS: &'static [BotKind] = &[
+        BotKind::Efficient,
+        BotKind::Random,
+        BotKind::Careful,
+        BotKind::Strong,
+    ];
 
     fn make_bot(kind: BotKind) -> Box<dyn Bot<Self>> {
         match kind {
             BotKind::Efficient => Box::new(EfficientBot),
             BotKind::Random => Box::new(RandomBot),
             BotKind::Careful => Box::new(CarefulBot),
+            BotKind::Strong => Box::new(StrongBot),
         }
     }
 
@@ -33,6 +42,7 @@ impl HasBots for Snake {
             BotKind::Efficient => 64,
             BotKind::Random => 8,
             BotKind::Careful => 4_096,
+            BotKind::Strong => 200_000,
         }
     }
 }

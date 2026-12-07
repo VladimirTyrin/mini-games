@@ -1,6 +1,6 @@
 use mg_core::{Bot, Budget, CoreRng, Slot};
 
-use crate::bots::{candidate_directions, idle_seat, is_safe, turn_towards};
+use crate::bots::{candidate_directions, claim_when_leading, idle_seat, is_safe, turn_towards};
 use crate::game::Snake;
 use crate::io::Command;
 use crate::model::{CellContent, Direction, Point, SeatState};
@@ -34,6 +34,9 @@ impl Bot<Snake> for CarefulBot {
         rng: &mut CoreRng,
         budget: &mut Budget,
     ) -> Option<Command> {
+        if let Some(claim) = claim_when_leading(game, me) {
+            return Some(claim);
+        }
         let seat = idle_seat(game, me)?;
         let head = seat.head()?;
         let contested = cells_other_heads_may_enter(game, me);

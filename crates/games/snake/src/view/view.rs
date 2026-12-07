@@ -21,6 +21,8 @@ pub struct View {
     /// The viewer's own seat.
     pub you: Option<Slot>,
     pub end: Option<GameEnd>,
+    /// The seat that may end the match now, won, with [`crate::Command::ClaimVictory`].
+    pub victory_claimable_by: Option<Slot>,
     /// Where dead snakes crashed, ordered by place.
     pub crashes: Vec<Crash>,
 }

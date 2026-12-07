@@ -60,6 +60,8 @@ export interface GamePlugin {
   settingsForNewMatch?(settings: GameSettings): GameSettings;
   /** Why the match in `view` ended ("Crushed by a falling crate"), shown with the result. */
   describeEnd?(view: GameView): string | null;
+  /** How a seat's score in the result of `view` is made up ("12 + 10"), shown before it. */
+  scoreNote?(view: GameView, slot: number): string | null;
 }
 
 export interface ControlsHint {

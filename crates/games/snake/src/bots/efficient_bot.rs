@@ -1,6 +1,8 @@
 use mg_core::{Bot, Budget, CoreRng, Slot};
 
-use crate::bots::{candidate_directions, idle_seat, is_safe, random_safe_turn, turn_towards};
+use crate::bots::{
+    candidate_directions, claim_when_leading, idle_seat, is_safe, random_safe_turn, turn_towards,
+};
 use crate::game::Snake;
 use crate::io::Command;
 use crate::model::Point;
@@ -19,6 +21,9 @@ impl Bot<Snake> for EfficientBot {
         rng: &mut CoreRng,
         budget: &mut Budget,
     ) -> Option<Command> {
+        if let Some(claim) = claim_when_leading(game, me) {
+            return Some(claim);
+        }
         let seat = idle_seat(game, me)?;
         let head = seat.head()?;
         let mut nearest: Option<(u32, Point)> = None;

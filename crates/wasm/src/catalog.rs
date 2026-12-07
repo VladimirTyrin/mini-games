@@ -140,3 +140,9 @@ mod tests {
         );
     }
 }
+
+/// Points the last snake standing gets on top of its score: the help explains the rule with it.
+#[wasm_bindgen(js_name = snakeSurvivalBonus)]
+pub fn snake_survival_bonus() -> u32 {
+    mg_protocol::snake_survival_bonus()
+}

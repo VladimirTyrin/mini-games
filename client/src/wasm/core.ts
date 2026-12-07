@@ -69,6 +69,11 @@ export function gameCatalog(): GameInfo[] {
   return JSON.parse(wasm.gameCatalogJson()) as GameInfo[];
 }
 
+/** Points the last snake standing gets on top of its score. */
+export function snakeSurvivalBonus(): number {
+  return wasm.snakeSurvivalBonus();
+}
+
 export function defaultSettings(gameId: string): GameSettings {
   return fromBinary(GameSettingsSchema, wasm.defaultSettings(gameId));
 }
