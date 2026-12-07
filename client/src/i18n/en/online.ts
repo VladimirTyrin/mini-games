@@ -1,7 +1,7 @@
 import { pluralEn } from "../plural";
 
 export const online = {
-  title: "Online",
+  title: "Online lobbies",
   settings: "Settings",
   youAreIn: (lobbyName: string) => `You are in ${lobbyName}`,
   open: "Open",

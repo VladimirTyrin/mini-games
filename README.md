@@ -3,7 +3,8 @@
 Small games to play with friends or against bots: **Snake**, **Tic-Tac-Toe** (N in a row),
 **Stack Attack** (co-op crates), **2048**, **Numbers Match**, **Word Hunt** (guess a Russian
 or English word; word of the day or unlimited), **Checkers** (Russian draughts) and **Sea
-Battle** (place a fleet unseen, then sink the other one).
+Battle** (place a fleet unseen, then sink the other one). Online, **Amoebae** is one endless world
+for everyone: eat smaller cells, flee bigger ones.
 
 ## Play
 
@@ -13,8 +14,9 @@ Battle** (place a fleet unseen, then sink the other one).
   latest [GitHub release](https://github.com/VladimirTyrin/mini-games/releases)). Android asks to
   allow installing from your browser the first time. The app updates itself afterwards.
 
-Games against bots run entirely on your device and work offline. **Play online** opens lobbies:
-play with friends, chat, watch matches and replays. Sign in as a guest or with Google.
+Games against bots run entirely on your device and work offline. In **Online lobbies**
+you play with friends, chat, watch matches and replays; **Amoebae** is one world for everyone
+online. Sign in as a guest or with Google.
 
 ## How it works
 

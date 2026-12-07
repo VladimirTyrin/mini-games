@@ -8,6 +8,7 @@ members = [
     "crates/protocol",
     "crates/registry",
     "crates/server",
+    "crates/worlds/*",
     "crates/wasm",
     "xtask",
 ]
@@ -69,6 +70,7 @@ mg-word-hunt = { path = "crates/games/word-hunt" }
 mg-checkers = { path = "crates/games/checkers" }
 mg-sea-battle = { path = "crates/games/sea-battle" }
 # xtask:game-crates
+mg-amoebae = { path = "crates/worlds/amoebae" }
 
 clap = { version = "4.6", features = ["derive", "env"] }
 prost = "0.14.6"

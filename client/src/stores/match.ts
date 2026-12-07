@@ -20,6 +20,7 @@ import { replayFileNameForMatch } from "@/replays/replay-file-name";
 
 import { useConnectionStore } from "./connection";
 import { useLobbyStore } from "./lobby";
+import { useWorldStore } from "./world";
 import { useToastStore } from "./toasts";
 import { errorMessage } from "@/util/error-message";
 import { sameIdentity } from "@/util/players";
@@ -36,6 +37,7 @@ export type LocalSeries = "new" | "continued";
 export const useMatchStore = defineStore("match", () => {
   const connection = useConnectionStore();
   const lobby = useLobbyStore();
+  const world = useWorldStore();
   const toasts = useToastStore();
   const controller = shallowRef<MatchController | null>(null);
   const replay = shallowRef<ReplayMatchSource | null>(null);
@@ -52,8 +54,11 @@ export const useMatchStore = defineStore("match", () => {
    * Reloading for a new version now would lose something: a match being played, or the lobby
    * (settings draft, typed chat). A match this build cannot follow is better updated at once.
    */
-  const holdsUpdates = computed(() =>
-    controller.value ? !controller.value.incompatible.value : lobby.current !== null,
+  const holdsUpdates = computed(
+    () =>
+      (controller.value ? !controller.value.incompatible.value : lobby.current !== null) ||
+      // A reload would leave the online world: the page starts outside it.
+      world.phase !== "outside",
   );
 
   function run(source: MatchSource): MatchController {

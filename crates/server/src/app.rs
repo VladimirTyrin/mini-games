@@ -1,12 +1,14 @@
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::serve::ListenerExt;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, mpsc, watch};
 use tower_http::services::{ServeDir, ServeFile};
@@ -21,6 +23,7 @@ use crate::hub::{Hub, HubCommand, HubHandle};
 use crate::limits::Limits;
 use crate::push::{PushQueue, PushSender};
 use crate::social::{Social, SocialCommand, SocialHandle, Store, StoreError};
+use crate::world::{WorldActor, WorldHandle};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ServeError {
@@ -41,6 +44,7 @@ struct AppState {
 fn build_context(
     config: &Config,
     hub: HubHandle,
+    world: WorldHandle,
     shutting_down: watch::Receiver<bool>,
 ) -> Result<ServerContext, ConfigError> {
     let secret = match config.session_secret_bytes()? {
@@ -67,6 +71,7 @@ fn build_context(
         session_tokens: SessionTokens::new(secret, config.session_days.saturating_mul(24 * 3600)),
         bot_keys: BotKeys::parse(&config.bot_keys)?,
         hub,
+        world,
         push: Arc::new(
             PushSender::configure(
                 &config.fcm_service_account,
@@ -101,11 +106,19 @@ pub async fn serve(
 ) -> Result<(), ServeError> {
     let (hub_sender, hub_receiver) = mpsc::unbounded_channel();
     let hub_handle = HubHandle::new(hub_sender);
+    let (world_sender, world_receiver) = mpsc::unbounded_channel();
+    let world_handle = WorldHandle::new(world_sender);
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let bot_cpu = Arc::new(Semaphore::new(cores));
     let (stopping, shutting_down) = watch::channel(false);
     let context = Arc::new(
-        build_context(&config, hub_handle.clone(), shutting_down).map_err(ServeError::Config)?,
+        build_context(
+            &config,
+            hub_handle.clone(),
+            world_handle.clone(),
+            shutting_down,
+        )
+        .map_err(ServeError::Config)?,
     );
     let store = Arc::new(open_store(&config).map_err(ServeError::Database)?);
     let (social_sender, social_receiver) = mpsc::unbounded_channel();
@@ -122,10 +135,21 @@ pub async fn serve(
         )
         .run(social_receiver),
     );
+    // Not awaited on shutdown either: a restart resets the world.
+    tokio::spawn(
+        WorldActor::new(
+            rand::random(),
+            hub_handle.clone(),
+            config.timing,
+            Duration::from_secs(config.world_stats_secs.max(1)),
+        )
+        .run(world_receiver),
+    );
     let hub_task = tokio::spawn(
         Hub::new(
             hub_handle.clone(),
             social_handle.clone(),
+            world_handle,
             bot_cpu,
             config.timing,
         )
@@ -175,7 +199,7 @@ pub async fn serve(
     tracing::info!(listen = %config.listen, "serving");
     let shutdown_hub = hub_handle.clone();
     let result = axum::serve(
-        listener,
+        listener.tap_io(send_without_delay),
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
@@ -204,6 +228,16 @@ pub async fn serve(
 
 /// Behind the reverse proxy on the same host every peer is loopback; only then is the
 /// proxy's `X-Real-IP` trusted.
+/// Messages leave as soon as they are written. With Nagle's algorithm a world frame written
+/// while the previous one is unacknowledged waits for the ACK, and nginx (the peer in
+/// production) delays its ACKs: frames then came up to 40 ms late, a whole tick, which shows as
+/// a jerk on screen.
+fn send_without_delay(tcp: &mut tokio::net::TcpStream) {
+    if let Err(error) = tcp.set_nodelay(true) {
+        tracing::debug!(%error, "cannot set TCP_NODELAY");
+    }
+}
+
 fn client_ip(peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     let forwarded = || {
         headers
@@ -256,8 +290,27 @@ async fn websocket(
     upgrade
         .max_message_size(Limits::MAX_SOCKET_MESSAGE_BYTES)
         .max_frame_size(Limits::MAX_SOCKET_MESSAGE_BYTES)
+        .read_buffer_size(Limits::SOCKET_READ_BUFFER_BYTES)
         .on_upgrade(move |socket| async move {
             connection::run(state.context, socket).await;
             drop(slot);
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::net::{TcpListener, TcpStream};
+
+    use super::send_without_delay;
+
+    #[tokio::test]
+    async fn accepted_connections_send_without_delay() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(address).await.unwrap();
+        let (mut accepted, _peer) = listener.accept().await.unwrap();
+        assert!(!accepted.nodelay().unwrap(), "Nagle is on by default");
+        send_without_delay(&mut accepted);
+        assert!(accepted.nodelay().unwrap());
+    }
 }

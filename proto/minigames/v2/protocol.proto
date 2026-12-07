@@ -9,8 +9,10 @@ import "minigames/v2/push.proto";
 import "minigames/v2/refusal.proto";
 import "minigames/v2/replay.proto";
 import "minigames/v2/social.proto";
+import "minigames/v2/world.proto";
 
-// WebSocket text frames carrying the canonical protobuf JSON mapping of these two messages.
+// WebSocket text frames carrying the canonical protobuf JSON mapping of these two messages. The
+// one exception: online worlds' frames go server to client as binary frames (`WorldFrame`).
 message ClientMessage {
   // Echoed in the response (or ErrorResponse); 0 for fire-and-forget messages.
   uint32 request_id = 1;
@@ -59,6 +61,13 @@ message ClientMessage {
     InviteFriend invite_friend = 77;
     CancelInvite cancel_invite = 78;
     AnswerInvite answer_invite = 79;
+
+    JoinWorld join_world = 80;
+    LeaveWorld leave_world = 81;
+    WorldInput world_input = 82;
+    Respawn respawn = 83;
+    SetWorldCamera set_world_camera = 84;
+    WatchWorldSummary watch_world_summary = 85;
   }
 }
 
@@ -97,6 +106,13 @@ message ServerMessage {
     InviteUpdate invite_update = 73;
     GameInvite game_invite = 74;
     GameInviteClosed game_invite_closed = 75;
+
+    WorldJoined world_joined = 80;
+    WorldStandings world_standings = 81;
+    WorldPlayerOut world_player_out = 82;
+    WorldSummary world_summary = 83;
+    WorldPlayers world_players = 84;
+    WorldPlayersChanged world_players_changed = 85;
   }
 }
 
@@ -155,6 +171,9 @@ enum ErrorCode {
   ERROR_CODE_FRIEND_LINK_INVALID = 72;
   ERROR_CODE_INVITE_CLOSED = 73;
   ERROR_CODE_ACCOUNT_NOT_FOUND = 74;
+  // The world holds as many people (or spectators) as it can.
+  ERROR_CODE_WORLD_FULL = 80;
+  ERROR_CODE_NOT_IN_WORLD = 81;
 }
 
 message ErrorResponse {

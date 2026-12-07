@@ -1,0 +1,151 @@
+syntax = "proto3";
+
+package minigames.v2;
+
+import "minigames/v2/amoebae.proto";
+import "minigames/v2/identity.proto";
+
+// Persistent online worlds: no lobby, no seats. Like matches, the messages here are the same for
+// every world, and what belongs to one game travels inside them (`oneof game`), its own messages
+// in its own file (amoebae.proto). Everything is JSON like the rest of the protocol, except
+// `WorldFrame`, which goes as a binary WebSocket frame.
+
+enum WorldKind {
+  WORLD_KIND_UNSPECIFIED = 0;
+  WORLD_KIND_AMOEBAE = 1;
+}
+
+enum WorldRole {
+  WORLD_ROLE_UNSPECIFIED = 0;
+  WORLD_ROLE_PLAYER = 1;
+  // No cell; the camera follows a player or roams freely (`SetWorldCamera`).
+  WORLD_ROLE_SPECTATOR = 2;
+}
+
+// Enters a world, or switches role inside it (a spectator starts following the leader).
+// Answered with `WorldJoined`, or ERROR_CODE_WORLD_FULL. After a reconnect the client sends it
+// again: within the world's grace it gets its place back.
+message JoinWorld {
+  WorldKind world = 1;
+  WorldRole role = 2;
+}
+
+// Answered with `Ack`, after the answer to any `JoinWorld` sent before it.
+message LeaveWorld {}
+
+// What the player does, sent when something changed, at most at the world's tick rate; fire and
+// forget (request id 0).
+message WorldInput {
+  oneof game {
+    AmoebaeInput amoebae = 1;
+  }
+}
+
+// Asks for `WorldSummary` pushes on this connection, after each sign-in; fire and forget. A
+// separate message rather than a field of Hello: clients and servers built before worlds refuse
+// unknown fields, and this way an older server only refuses this message, and a network bot that
+// never sends it never sees a message it does not know.
+message WatchWorldSummary {}
+
+// A player who is out asks to play again.
+message Respawn {}
+
+// Spectators only.
+message SetWorldCamera {
+  oneof camera {
+    // Follow a player by slot; a slot nobody holds falls back to the leader.
+    uint32 follow_slot = 1;
+    FreeCamera free = 2;
+  }
+}
+
+// A square of the world: the client fits it to its screen's longer side.
+message FreeCamera {
+  sint32 center_x = 1;
+  sint32 center_y = 2;
+  uint32 half_side = 3;
+}
+
+message WorldJoined {
+  WorldKind world = 1;
+  WorldRole role = 2;
+  // The player's slot; unset for spectators.
+  optional uint32 slot = 3;
+  uint32 ticks_per_second = 4;
+  uint32 max_people = 5;
+  // The game's fixed numbers a client draws with.
+  oneof game {
+    AmoebaeRules amoebae = 10;
+  }
+}
+
+// Who holds every slot: to a member when it joins the world (again), then kept up to date by
+// `WorldPlayersChanged`. Names and colours of everything drawn come from it.
+message WorldPlayers {
+  repeated WorldPlayer players = 1;
+}
+
+// Who came in and who left since the last message, to every member. `left` applies first, so a
+// slot given to someone else within one tick ends up held by the newcomer.
+message WorldPlayersChanged {
+  repeated uint32 left = 1;
+  repeated WorldPlayer joined = 2;
+}
+
+message WorldPlayer {
+  uint32 slot = 1;
+  oneof who {
+    Identity person = 2;
+    // Index into the client's list of the world's bot names (the server sends no words).
+    uint32 bot_name = 3;
+  }
+  // The player's colour, degrees on the colour wheel.
+  uint32 hue = 4;
+}
+
+// The top of the standings, the same for everyone: the Online panel. Pushed once a second and to
+// a member that joins. A player's own place comes in its frames (`WorldFrame.place`).
+message WorldStandings {
+  // Best first, at most 20.
+  repeated WorldStanding top = 1;
+  // How many players are ranked.
+  uint32 players = 2;
+  uint32 spectators = 3;
+}
+
+message WorldStanding {
+  uint32 slot = 1;
+  // What the world ranks by (Amoebae: total mass).
+  uint32 score = 2;
+  bool in_play = 3;
+}
+
+// To a player who just went out of play; `Respawn` brings them back.
+message WorldPlayerOut {
+  oneof game {
+    AmoebaeOut amoebae = 1;
+  }
+}
+
+// How many play in each world, for the home screen. Pushed to connections that sent
+// `WatchWorldSummary`: at once, then whenever it changes (at most once a second).
+message WorldSummary {
+  repeated WorldPopulation worlds = 1;
+}
+
+message WorldPopulation {
+  WorldKind world = 1;
+  uint32 people = 2;
+  uint32 spectators = 3;
+}
+
+// One tick of the world as one viewer sees it: the only binary WebSocket frames the server sends,
+// one per tick to every member.
+message WorldFrame {
+  uint64 tick = 1;
+  // The viewer's place in the standings, from 1; 0 for a spectator.
+  uint32 place = 2;
+  oneof game {
+    AmoebaeSnapshot amoebae = 10;
+  }
+}

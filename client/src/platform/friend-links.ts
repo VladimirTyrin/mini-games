@@ -1,17 +1,14 @@
 // Friend links: https://<site>/f/<code>. The Android app opens them itself (App Links); a browser
 // lands on the site with ?friend=<code> (nginx redirects), and a code can also be pasted.
 
+import { siteOrigin } from "./share-link";
+
 const CODE = /^[0-9a-f]{20}$/;
 const IN_TEXT = /(?:\/f\/|[?&]friend=)([0-9a-f]{20})(?![0-9a-f])/;
 
 /** The link to share for `code`, on the site of the server the app talks to. */
 export function friendLinkUrl(serverUrl: string, code: string): string {
-  const url = new URL(serverUrl);
-  url.protocol = url.protocol === "ws:" ? "http:" : "https:";
-  url.pathname = `/f/${code}`;
-  url.search = "";
-  url.hash = "";
-  return url.toString();
+  return `${siteOrigin(serverUrl)}/f/${code}`;
 }
 
 /** The code in a pasted link (or a bare code); null when there is none. */
@@ -39,19 +36,4 @@ export async function onFriendLinkOpened(handler: (code: string) => void): Promi
     const code = friendLinkCode(url);
     if (code) handler(code);
   });
-}
-
-/** Opens the share sheet, or copies the link where there is none. */
-export async function shareLink(url: string, text: string): Promise<"shared" | "copied"> {
-  if (__NATIVE_APP__) {
-    const { Share } = await import("@capacitor/share");
-    await Share.share({ text, url });
-    return "shared";
-  }
-  if (typeof navigator.share === "function") {
-    await navigator.share({ text, url });
-    return "shared";
-  }
-  await navigator.clipboard.writeText(url);
-  return "copied";
 }

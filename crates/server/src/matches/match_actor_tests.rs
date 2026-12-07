@@ -407,7 +407,8 @@ async fn a_player_who_left_play_pauses_nobody_when_their_connection_drops() {
     let first_seat = &mut receivers[0];
     let pause = loop {
         let text = first_seat.next().await.expect("the match goes on talking");
-        let message: proto::ServerMessage = serde_json::from_str(text.as_str()).unwrap();
+        let message: proto::ServerMessage =
+            serde_json::from_str(text.as_text().expect("a text frame")).unwrap();
         if let Some(Message::Paused(paused)) = message.message {
             break paused.pause.expect("a pause names its seat");
         }

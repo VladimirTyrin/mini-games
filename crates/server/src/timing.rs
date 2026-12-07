@@ -38,6 +38,11 @@ pub struct Timing {
     /// The same right after a person's move: they saw their own move as long as they liked, and
     /// need only a moment for what it brought (a hit, a guessed letter).
     pub bot_answer_min: Duration,
+    /// How long a disconnected member of the Amoebae world keeps their place (and cell); a
+    /// resume within it takes them back.
+    pub world_away_grace: Duration,
+    /// World summaries (how many play) go to the hub at most this often.
+    pub world_summary_every: Duration,
 }
 
 impl Default for Timing {
@@ -58,6 +63,8 @@ impl Default for Timing {
             secret_setup: Duration::from_secs(90),
             bot_move_min: Duration::from_millis(700),
             bot_answer_min: Duration::from_millis(250),
+            world_away_grace: Duration::from_secs(10),
+            world_summary_every: Duration::from_secs(1),
         }
     }
 }

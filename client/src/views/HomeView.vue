@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import GameIcon from "@/components/GameIcon.vue";
-import { ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import AppHeader from "@/components/AppHeader.vue";
@@ -9,12 +9,22 @@ import UpdateBanner from "@/components/UpdateBanner.vue";
 import { gamePlugins } from "@/games";
 import { t } from "@/i18n";
 import { ANDROID_APK_URL } from "@/platform/android-app";
+import { useConnectionStore } from "@/stores/connection";
 import { useMatchStore } from "@/stores/match";
+import { useWorldStore } from "@/stores/world";
 import { privacyPolicyUrl } from "@/util/privacy-policy";
 import { SOURCE_CODE_URL } from "@/util/source-code";
 
 const router = useRouter();
 const match = useMatchStore();
+const connection = useConnectionStore();
+const world = useWorldStore();
+
+/** Online worlds need the server: shown while it answers, or while signed in to it. */
+const serverReachable = computed(() => connection.isSignedIn || connection.serverInfo !== null);
+onMounted(() => {
+  if (!connection.isSignedIn) void connection.loadServerInfo();
+});
 const fileInput = ref<HTMLInputElement | null>(null);
 
 async function openReplay(event: Event): Promise<void> {
@@ -29,7 +39,13 @@ const replayFileTypes = __NATIVE_APP__ ? undefined : ".mgreplay";
 /** For the template, which cannot see the build-time constant. */
 const isNativeApp = __NATIVE_APP__;
 /** Pictures beside the labels: the same in every language. */
-const ICONS = { settings: "⚙", playOnline: "🌐", openReplay: "🎞", savedReplays: "📂" } as const;
+const ICONS = {
+  settings: "⚙",
+  onlineLobbies: "👥",
+  openReplay: "🎞",
+  savedReplays: "📂",
+  amoebae: "🦠",
+} as const;
 </script>
 
 <template>
@@ -60,28 +76,53 @@ const ICONS = { settings: "⚙", playOnline: "🌐", openReplay: "🎞", savedRe
         </button>
       </div>
     </section>
-    <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <!-- Online worlds are games, like the tiles above, shown while the server answers. -->
+    <section v-if="serverReachable" data-testid="online-worlds">
+      <h2 class="mb-3 text-sm uppercase tracking-wide text-gray-400">{{ t.home.onlineWorlds }}</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <button
+          class="flex flex-col items-center gap-2 rounded-xl bg-panel p-3 text-center hover:bg-panel-raised sm:flex-row sm:gap-4 sm:p-4 sm:text-left"
+          data-testid="world-amoebae"
+          @click="router.push({ name: 'world', params: { worldId: 'amoebae' } })"
+        >
+          <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center text-3xl">{{
+            ICONS.amoebae
+          }}</span>
+          <span class="min-w-0">
+            <span class="block font-semibold leading-tight">{{ t.amoebae.title }}</span>
+            <span class="hidden text-sm text-gray-400 sm:block">{{ t.amoebae.tagline }}</span>
+            <span v-if="world.population" class="block text-xs text-emerald-300">
+              {{ t.amoebae.playing(world.population.people) }}
+            </span>
+          </span>
+        </button>
+      </div>
+    </section>
+    <!-- Two to a row even on phones, their hints from sm up: the home screen fits a phone. -->
+    <section class="grid grid-cols-2 gap-3">
       <button
-        class="rounded-xl bg-emerald-700 p-4 text-left font-semibold hover:bg-emerald-600"
+        class="rounded-xl bg-emerald-700 p-3 text-left font-semibold hover:bg-emerald-600 sm:p-4"
         @click="router.push('/online')"
       >
-        {{ ICONS.playOnline }} {{ t.home.playOnline }}
-        <span class="block text-sm font-normal text-emerald-100">{{ t.home.playOnlineHint }}</span>
+        {{ ICONS.onlineLobbies }} {{ t.home.onlineLobbies }}
+        <span class="hidden text-sm font-normal text-emerald-100 sm:block">{{
+          t.home.onlineLobbiesHint
+        }}</span>
       </button>
       <button
-        class="rounded-xl bg-panel p-4 text-left font-semibold hover:bg-panel-raised"
+        class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"
         @click="fileInput?.click()"
       >
         {{ ICONS.openReplay }} {{ t.home.openReplay }}
-        <span class="block text-sm font-normal text-gray-400">{{ t.home.replayFileHint }}</span>
+        <span class="hidden text-sm font-normal text-gray-400 sm:block">{{ t.home.replayFileHint }}</span>
       </button>
       <button
         v-if="isNativeApp"
-        class="rounded-xl bg-panel p-4 text-left font-semibold hover:bg-panel-raised"
+        class="rounded-xl bg-panel p-3 text-left font-semibold hover:bg-panel-raised sm:p-4"
         @click="router.push('/replays')"
       >
         {{ ICONS.savedReplays }} {{ t.replays.title }}
-        <span class="block text-sm font-normal text-gray-400">{{ t.home.savedReplaysHint }}</span>
+        <span class="hidden text-sm font-normal text-gray-400 sm:block">{{ t.home.savedReplaysHint }}</span>
       </button>
       <input ref="fileInput" type="file" :accept="replayFileTypes" class="hidden" @change="openReplay" />
     </section>

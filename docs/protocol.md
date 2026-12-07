@@ -7,6 +7,8 @@ Source of truth: `proto/minigames/v2/*.proto` (`buf lint` clean). This page expl
 - WebSocket at `/ws`, text frames, each one a `ClientMessage` / `ServerMessage` in the
   canonical protobuf JSON mapping (field names in lowerCamelCase, enums as names, 64-bit
   integers as strings).
+- The one exception: online worlds' frames come from the server as binary frames, each a binary
+  protobuf `WorldFrame` (see Online worlds below). Clients send text frames only.
 - Replay files (`.mgreplay`) are binary protobuf `ReplayFile`.
 - Limits:
   - 64 KiB per message, on every connection. A bigger one is refused unread
@@ -234,6 +236,33 @@ player id before the dot.
   - `AnswerInvite` accepts or declines, then the client joins `lobby_id` as usual. A closed
     invitation answers `ERROR_CODE_INVITE_CLOSED`.
   - Once an invitation closes, the friend's devices get `GameInviteClosed`.
+
+## Online worlds
+
+No lobby and no seats. As with matches, the messages are the same for every world and the
+game's own part travels inside them (`oneof game`); the only world so far is Amoebae (details in
+[amoebae.md](amoebae.md)).
+
+- `JoinWorld { world, role }` (player or spectator; sent again, it switches roles) answers
+  `WorldJoined` with the player's slot and the game's fixed numbers, or `ERROR_CODE_WORLD_FULL`.
+  After a reconnect the client sends `JoinWorld` again: within the grace it gets the same cell
+  back. A resume alone does not bring the session back into the world.
+- `WorldInput` (for Amoebae: an optional target in world units, split and eject presses; no
+  target leaves the pieces going where they were) is fire-and-forget (request id
+  0), sent when something changed, at most at the tick rate. `Respawn` (players) and
+  `SetWorldCamera` (spectators: follow a slot, or a free square) answer `Ack`, or
+  `ERROR_CODE_NOT_IN_WORLD` for the wrong role, on the connection that sent them; sent with
+  request id 0 they get no answer. A respawn of a player already alive (a second
+  tap) answers `Ack` as well. `LeaveWorld` answers `Ack`, always after the answer to a
+  `JoinWorld` sent before it.
+- Pushes: a binary `WorldFrame` every tick (with the player's place), `WorldPlayers` (who
+  holds every slot) on joining and `WorldPlayersChanged` when someone comes or goes,
+  `WorldStandings` (the best 20) once a second and on joining, `WorldPlayerOut` to a player who went out of play (in Amoebae: eaten, and by whom), and
+  `WorldSummary` (how many play in each world) to connections that sent `WatchWorldSummary` (the
+  app does after each sign-in). Opt-in, and a message of its own rather than a field of `Hello`:
+  a network bot built before worlds existed refuses any message it does not know and never asks,
+  and a server built before worlds refuses only that message, not the sign-in. The world's other
+  messages only reach its members.
 
 ## Server updates
 

@@ -157,6 +157,32 @@ impl Client {
         }
     }
 
+    /// The Amoebae snapshot of the next world frame (a binary frame), skipping text messages.
+    pub(crate) async fn snapshot(&mut self) -> proto::AmoebaeSnapshot {
+        match self.frame().await.game {
+            Some(proto::world_frame::Game::Amoebae(snapshot)) => snapshot,
+            None => panic!("a world frame without a game"),
+        }
+    }
+
+    /// The next world frame (a binary frame), skipping text messages.
+    pub(crate) async fn frame(&mut self) -> proto::WorldFrame {
+        loop {
+            let next = tokio::time::timeout(RECEIVE_TIMEOUT, self.socket.next())
+                .await
+                .expect("timed out waiting for a snapshot")
+                .expect("connection closed")
+                .expect("websocket error");
+            match next {
+                WsMessage::Binary(bytes) => {
+                    return prost::Message::decode(bytes.as_ref()).expect("a world frame");
+                }
+                WsMessage::Close(_) => panic!("server closed the connection"),
+                _ => {}
+            }
+        }
+    }
+
     /// Skips messages until `pick` returns something.
     pub(crate) async fn expect<T>(
         &mut self,

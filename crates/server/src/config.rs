@@ -43,6 +43,10 @@ pub struct Config {
     #[arg(long, env = "MG_MAX_CONNECTIONS_PER_IP", default_value_t = 32)]
     pub max_connections_per_ip: usize,
 
+    /// How often the Amoebae world logs how long its ticks take (while anyone is in it).
+    #[arg(long, env = "MG_WORLD_STATS_SECS", default_value_t = 60)]
+    pub world_stats_secs: u64,
+
     /// SQLite database (friends, push targets); created and migrated at start. Without it they
     /// live in memory until the server stops.
     #[arg(long, env = "MG_DATABASE")]

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use axum::body::Bytes;
 use axum::extract::ws::Utf8Bytes;
 use mg_protocol::proto;
 use tokio::sync::{Notify, mpsc};
@@ -8,6 +9,7 @@ use tokio::sync::{Notify, mpsc};
 use crate::codec;
 use crate::ids::ConnectionId;
 use crate::limits::Limits;
+use crate::outbound_frame::OutboundFrame;
 
 #[derive(Debug, Default)]
 struct OutboundShared {
@@ -23,12 +25,12 @@ struct OutboundShared {
 #[derive(Clone, Debug)]
 pub(crate) struct Outbound {
     connection: ConnectionId,
-    sender: mpsc::Sender<Utf8Bytes>,
+    sender: mpsc::Sender<OutboundFrame>,
     shared: Arc<OutboundShared>,
 }
 
 pub(crate) struct OutboundReceiver {
-    receiver: mpsc::Receiver<Utf8Bytes>,
+    receiver: mpsc::Receiver<OutboundFrame>,
     shared: Arc<OutboundShared>,
 }
 
@@ -50,16 +52,25 @@ impl Outbound {
 
     /// For broadcasts: encode once, send the same bytes to everyone.
     pub(crate) fn send_encoded(&self, text: Utf8Bytes) {
+        self.send_frame(OutboundFrame::Text(text));
+    }
+
+    /// A world snapshot: the only binary frames the server sends.
+    pub(crate) fn send_binary(&self, bytes: Bytes) {
+        self.send_frame(OutboundFrame::Binary(bytes));
+    }
+
+    fn send_frame(&self, frame: OutboundFrame) {
         if self.shared.overloaded.load(Ordering::Relaxed) {
             return;
         }
-        let bytes = text.len();
+        let bytes = frame.len();
         let queued_before = self.shared.queued_bytes.fetch_add(bytes, Ordering::Relaxed);
         if queued_before > 0 && queued_before.saturating_add(bytes) > Limits::OUTBOUND_BYTES {
             self.shared.queued_bytes.fetch_sub(bytes, Ordering::Relaxed);
             return self.overload();
         }
-        match self.sender.try_send(text) {
+        match self.sender.try_send(frame) {
             Ok(()) => {}
             Err(mpsc::error::TrySendError::Full(_)) => {
                 self.shared.queued_bytes.fetch_sub(bytes, Ordering::Relaxed);
@@ -86,20 +97,20 @@ impl Outbound {
 
 impl OutboundReceiver {
     /// The next queued message; `None` once every sender is gone.
-    pub(crate) async fn next(&mut self) -> Option<Utf8Bytes> {
-        let text = self.receiver.recv().await?;
+    pub(crate) async fn next(&mut self) -> Option<OutboundFrame> {
+        let frame = self.receiver.recv().await?;
         self.shared
             .queued_bytes
-            .fetch_sub(text.len(), Ordering::Relaxed);
-        Some(text)
+            .fetch_sub(frame.len(), Ordering::Relaxed);
+        Some(frame)
     }
 
-    pub(crate) fn try_next(&mut self) -> Option<Utf8Bytes> {
-        let text = self.receiver.try_recv().ok()?;
+    pub(crate) fn try_next(&mut self) -> Option<OutboundFrame> {
+        let frame = self.receiver.try_recv().ok()?;
         self.shared
             .queued_bytes
-            .fetch_sub(text.len(), Ordering::Relaxed);
-        Some(text)
+            .fetch_sub(frame.len(), Ordering::Relaxed);
+        Some(frame)
     }
 
     /// Resolves when a close was requested. Owned, so a writer can wait on it while it also
@@ -134,7 +145,7 @@ mod tests {
         assert!(receiver.is_overloaded());
         outbound.send_encoded(message(10));
         assert_eq!(
-            receiver.try_next().map(|text| text.len()),
+            receiver.try_next().map(|frame| frame.len()),
             Some(Limits::OUTBOUND_BYTES + 1)
         );
         assert!(receiver.try_next().is_none());

@@ -11,6 +11,10 @@ impl Limits {
     /// refused with an error; a bigger one closes the connection unread. Every socket, signed
     /// in or not, so 2000 connections hold at most ~190 MiB of incoming messages.
     pub(crate) const MAX_SOCKET_MESSAGE_BYTES: usize = 96 * 1024;
+    /// How much a socket reads at once; a bigger message takes several reads. The WebSocket
+    /// library zero-fills this much before every read, so its default of 128 KiB cost the world's
+    /// inputs (tens of bytes, thousands a second) about 40 % of the server's CPU at 500 players.
+    pub(crate) const SOCKET_READ_BUFFER_BYTES: usize = 4 * 1024;
     /// A shared replay in all; it arrives in parts (`ShareReplay.more_parts`).
     pub(crate) const MAX_REPLAY_BYTES: usize = 4 * 1024 * 1024;
     /// Bytes of half-uploaded replays held across all connections.
@@ -18,6 +22,8 @@ impl Limits {
     pub(crate) const MAX_CHAT_CHARS: usize = 300;
     pub(crate) const MAX_LOBBY_NAME_CHARS: usize = 48;
     pub(crate) const MAX_OBSERVERS: usize = 32;
+    /// Spectators of the Amoebae world, on top of its players.
+    pub(crate) const MAX_WORLD_SPECTATORS: usize = 50;
 
     /// Outbound queue per connection, by count and by bytes. A client that falls this far
     /// behind is disconnected (it can resume) instead of slowing anyone else down. One message

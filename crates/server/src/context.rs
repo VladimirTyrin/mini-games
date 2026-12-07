@@ -7,6 +7,7 @@ use crate::auth::{BotKeys, GoogleVerifier, PlayerIdKey, SessionTokens};
 use crate::hub::HubHandle;
 use crate::push::{PushQueue, PushSender};
 use crate::timing::Timing;
+use crate::world::WorldHandle;
 
 pub(crate) const PROTOCOL_VERSION: u32 = 2;
 
@@ -30,6 +31,7 @@ pub(crate) struct ServerContext {
     pub player_ids: PlayerIdKey,
     pub bot_keys: BotKeys,
     pub hub: HubHandle,
+    pub world: WorldHandle,
     pub push: Arc<PushSender>,
     pub push_queue: PushQueue,
     pub timing: Timing,

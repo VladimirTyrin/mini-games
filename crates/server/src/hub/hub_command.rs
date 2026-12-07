@@ -67,6 +67,8 @@ pub(crate) enum HubCommand {
         reply: oneshot::Sender<usize>,
     },
     FlushLobbyList,
+    /// From a world: how many play there now, for everyone's home screen.
+    WorldPopulation(proto::WorldPopulation),
     Housekeeping,
     Shutdown,
 }

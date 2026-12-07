@@ -17,15 +17,19 @@ use crate::matches::MatchAborted;
 use crate::outbound::{Outbound, OutboundReceiver};
 use crate::social::SocialHandle;
 use crate::timing::Timing;
+use crate::world::WorldHandle;
 
 fn start_hub() -> HubHandle {
     let (sender, receiver) = mpsc::unbounded_channel();
     let handle = HubHandle::new(sender);
     // Social commands go nowhere: these tests are about lobbies and sessions.
     let (social, _ignored) = mpsc::unbounded_channel();
+    // Nor do world commands: no test here enters the world.
+    let (world, _ignored_world) = mpsc::unbounded_channel();
     let hub = Hub::new(
         handle.clone(),
         SocialHandle::new(social),
+        WorldHandle::new(world),
         Arc::new(Semaphore::new(1)),
         Timing::default(),
     );
@@ -49,7 +53,7 @@ enum SignInOutcome {
 
 async fn next_message(receiver: &mut OutboundReceiver) -> proto::ServerMessage {
     let text = receiver.next().await.expect("connection queue closed");
-    serde_json::from_str(text.as_str()).unwrap()
+    serde_json::from_str(text.as_text().expect("a text frame")).unwrap()
 }
 
 async fn sign_in(hub: &HubHandle, who: Authenticated) -> (Option<TestConnection>, SignInOutcome) {
@@ -289,7 +293,8 @@ async fn a_sign_in_whose_connection_vanished_leaves_no_session_behind() {
     assert_eq!(shown_identity(&outcome).display_name, "Ghost");
     // A leftover session would have been taken over, telling the vanished connection so.
     while let Some(text) = vanished.try_next() {
-        let message: proto::ServerMessage = serde_json::from_str(text.as_str()).unwrap();
+        let message: proto::ServerMessage =
+            serde_json::from_str(text.as_text().expect("a text frame")).unwrap();
         assert!(
             !matches!(message.message, Some(Reply::Error(_))),
             "{message:?}"
@@ -412,9 +417,12 @@ fn start_hub_with(timing: Timing) -> HubHandle {
     let (sender, receiver) = mpsc::unbounded_channel();
     let handle = HubHandle::new(sender);
     let (social, _ignored) = mpsc::unbounded_channel();
+    // Nor do world commands: no test here enters the world.
+    let (world, _ignored_world) = mpsc::unbounded_channel();
     let hub = Hub::new(
         handle.clone(),
         SocialHandle::new(social),
+        WorldHandle::new(world),
         Arc::new(Semaphore::new(1)),
         timing,
     );

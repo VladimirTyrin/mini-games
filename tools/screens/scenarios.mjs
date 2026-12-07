@@ -5,16 +5,20 @@
 // expression true once the scenario got where it meant to (a click on a button that is not there
 // does nothing, and the check would then look at the wrong screen); the visit fails otherwise.
 
-const click = (testId) => `document.querySelector('[data-testid="${testId}"]')?.click()`;
+const click = (testId) =>
+  `document.querySelector('[data-testid="${testId}"]')?.click()`;
 const wait = (ms) => `await new Promise((r) => setTimeout(r, ${ms}))`;
 /** Waits until `selector` is on the page (up to `ms`), then goes on either way. */
 const waitFor = (selector, ms = 5000) =>
   `for (let waited = 0; waited < ${ms} && !document.querySelector(${JSON.stringify(selector)}); waited += 100) ${wait(100)}`;
 const play = `${click("play")}; ${wait(1500)};`;
-const key = (name) => `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${name}' })); ${wait(250)}`;
+const key = (name) =>
+  `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${name}' })); ${wait(250)}`;
 const openHelp = `${click("how-to-play")}; ${wait(600)};`;
-const present = (selector) => `!!document.querySelector(${JSON.stringify(selector)})`;
-const absent = (selector) => `!document.querySelector(${JSON.stringify(selector)})`;
+const present = (selector) =>
+  `!!document.querySelector(${JSON.stringify(selector)})`;
+const absent = (selector) =>
+  `!document.querySelector(${JSON.stringify(selector)})`;
 const freeCell = '[data-testid="tictactoe-cell"]:not(:disabled)';
 
 /** A guest's name typed as a player would (Vue listens to `input`), then Play as guest. */
@@ -27,10 +31,23 @@ const signInAsGuest = [
 
 /** What a player does to get into each game's match. */
 const GAME_STARTS = {
-  snake: [click("add-opponent"), click("add-opponent"), wait(200), play, wait(4500)],
-  tictactoe: [play, `document.querySelector('${freeCell}')?.click()`, wait(1200)],
+  snake: [
+    click("add-opponent"),
+    click("add-opponent"),
+    wait(200),
+    play,
+    wait(4500),
+  ],
+  tictactoe: [
+    play,
+    `document.querySelector('${freeCell}')?.click()`,
+    wait(1200),
+  ],
   stack_attack: [play, wait(4500)],
-  puzzle2048: [play, ...["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].map(key)],
+  puzzle2048: [
+    play,
+    ...["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].map(key),
+  ],
   numbers_match: [play, wait(500)],
   // Words of the interface's language, which the game defaults to.
   word_hunt: [
@@ -57,7 +74,12 @@ export const SCENARIOS = [
   {
     id: "settings-open",
     route: "/settings",
-    steps: [wait(800), click("change-language"), click("server-settings"), wait(300)],
+    steps: [
+      wait(800),
+      click("change-language"),
+      click("server-settings"),
+      wait(300),
+    ],
     reached: present("form input"),
   },
   { id: "friends", route: "/friends", steps: [wait(800)] },
@@ -72,7 +94,11 @@ export const SCENARIOS = [
     id: "online",
     route: "/online",
     needsServer: true,
-    steps: [...signInAsGuest, waitFor('[data-testid="create-lobby"]'), wait(500)],
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="create-lobby"]'),
+      wait(500),
+    ],
     reached: present('[data-testid="create-lobby"]'),
   },
   {
@@ -90,6 +116,84 @@ export const SCENARIOS = [
       wait(800),
     ],
     reached: present('[data-testid="add-bot"]'),
+  },
+  {
+    // A direct link opened by someone not signed in: what the game is, and sign in to play.
+    id: "world-link",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    steps: [waitFor('[data-testid="guest-name"]'), wait(300)],
+    reached: present('[data-testid="world-intro"]'),
+  },
+  {
+    id: "world-intro",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-player"]'),
+      wait(300),
+    ],
+    reached: present('[data-testid="world-join-player"]'),
+  },
+  {
+    id: "world",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    inGame: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-player"]'),
+      click("world-join-player"),
+      waitFor('[data-testid="world"]'),
+      wait(1500),
+    ],
+    reached: present('[data-testid="world-split"]'),
+  },
+  {
+    id: "world-spectator",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    inGame: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-spectator"]'),
+      click("world-join-spectator"),
+      waitFor('[data-testid="world-spectating"]'),
+      wait(1500),
+    ],
+    reached: present('[data-testid="world-spectating"]'),
+  },
+  {
+    id: "world-settings",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    inGame: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-player"]'),
+      click("world-join-player"),
+      waitFor('[data-testid="world"]'),
+      wait(800),
+      click("world-settings"),
+      wait(300),
+    ],
+    reached: present('[data-testid="world-settings-panel"]'),
+  },
+  {
+    id: "help-world",
+    route: "/worlds/amoebae",
+    needsServer: true,
+    inGame: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="world-join-player"]'),
+      click("world-join-player"),
+      waitFor('[data-testid="world"]'),
+      wait(800),
+      openHelp,
+    ],
+    reached: present("[role=dialog]"),
   },
   ...GAMES.map((game) => ({
     id: `setup-${game}`,

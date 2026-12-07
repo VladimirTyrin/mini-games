@@ -24,6 +24,8 @@ pub(super) struct Session {
 pub(super) struct SessionConnection {
     pub id: ConnectionId,
     pub outbound: Outbound,
+    /// The connection sent `WatchWorldSummary`.
+    pub wants_world_summary: bool,
 }
 
 impl Session {

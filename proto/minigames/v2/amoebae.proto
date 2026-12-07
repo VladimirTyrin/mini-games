@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package minigames.v2;
+
+// Amoebae's own messages, carried by the world messages of world.proto. Coordinates and radii are
+// whole world units.
+
+// `split` and `eject` are presses, acted on at the next tick.
+message AmoebaeInput {
+  // Where the pieces swim from now on. Unset: they keep going where they were (a press with no
+  // pointer on the field).
+  AmoebaeTarget target = 1;
+  bool split = 2;
+  bool eject = 3;
+}
+
+message AmoebaeTarget {
+  sint32 x = 1;
+  sint32 y = 2;
+}
+
+message AmoebaeRules {
+  uint32 map_side = 1;
+  uint32 food_radius = 2;
+  uint32 ejected_radius = 3;
+  // A piece ejects at most once in this many ticks; the client need not ask more often.
+  uint32 eject_interval_ticks = 4;
+}
+
+// Out of play: the player's last piece was eaten (only another player kills).
+message AmoebaeOut {
+  uint32 eater_slot = 1;
+}
+
+// What one viewer sees in a tick. Each kind of object is a set of parallel packed arrays rather
+// than repeated messages: the most compact encoding, and the server refills the same arrays
+// every tick without allocating.
+message AmoebaeSnapshot {
+  // The square to fit to the screen's longer side.
+  uint32 view_center_x = 1;
+  uint32 view_center_y = 2;
+  uint32 view_half_side = 3;
+  // Players only.
+  AmoebaeSelf own = 4;
+
+  repeated uint32 cell_ids = 10;
+  repeated uint32 cell_owners = 11;
+  repeated uint32 cell_x = 12;
+  repeated uint32 cell_y = 13;
+  repeated uint32 cell_radii = 14;
+  repeated uint32 cell_masses = 15;
+
+  repeated uint32 food_x = 20;
+  repeated uint32 food_y = 21;
+
+  repeated uint32 ejected_x = 22;
+  repeated uint32 ejected_y = 23;
+
+  repeated uint32 virus_x = 24;
+  repeated uint32 virus_y = 25;
+  repeated uint32 virus_radii = 26;
+}
+
+enum AmoebaeLife {
+  AMOEBAE_LIFE_UNSPECIFIED = 0;
+  AMOEBAE_LIFE_ALIVE = 1;
+  // Alive and under spawn protection.
+  AMOEBAE_LIFE_PROTECTED = 2;
+  AMOEBAE_LIFE_DEAD = 3;
+}
+
+message AmoebaeSelf {
+  uint32 slot = 1;
+  AmoebaeLife life = 2;
+  uint32 mass = 3;
+}

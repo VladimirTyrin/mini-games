@@ -28,6 +28,8 @@ export const errors: Messages["errors"] = {
   friendLinkInvalid: "Эта ссылка для друзей больше не работает",
   inviteClosed: "Это приглашение уже закрыто",
   accountNotFound: "Игрок не найден",
+  worldFull: "В мире нет мест — попробуй чуть позже",
+  notInWorld: "Ты не в мире",
   timedOut: "Сервер не ответил вовремя",
   disconnected: "Нет связи с сервером",
 };
