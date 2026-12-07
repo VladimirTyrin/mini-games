@@ -138,6 +138,9 @@ message SnakeSeatView {
   uint32 score = 8;
   // Added to the score of the snake that outlived all the others; the best score with it wins.
   uint32 survival_bonus = 9;
+  // The tick that last moved its head onto food (SnakeView.tick of the first view without that
+  // food), for drawing the swallow; unset before its first.
+  optional uint64 last_meal_tick = 10;
 }
 
 message SnakeGameEnd {

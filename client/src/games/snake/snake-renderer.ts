@@ -1,12 +1,20 @@
 import {
   SnakeDeadSnakeBehavior,
+  type SnakeDirection,
   type SnakeSeatView,
   type SnakeView,
   SnakeWallCollisionMode,
 } from "@/proto/minigames/v2/snake_pb";
 import type { CanvasSize } from "@/render/use-canvas";
 
-import { type CellPosition, type FieldSize, type GridCell, sameCell, wrappedCopies } from "./snake-geometry";
+import {
+  type CellPosition,
+  type FieldSize,
+  type GridCell,
+  sameCell,
+  stepOf,
+  wrappedCopies,
+} from "./snake-geometry";
 import { type RgbColor, cssColor, deadSnakeColor, snakeColor, tintedBySprite } from "./snake-palette";
 import { type CentrelinePoint, sampleCentreline } from "./snake-centreline";
 import { type Crash, crashesOf } from "./snake-crash";
@@ -141,17 +149,45 @@ function drawFood(frame: Frame): void {
   }
 }
 
+/**
+ * Eating, in real time where it must read the same at every speed (a fast tick is 120 ms): the
+ * mouth starts opening at food straight ahead `MOUTH_OPENING_MS` before the head is on it, is
+ * wide open from `MOUTH_OPEN_MS` before and shuts within `MOUTH_SHUT_MS` after. Then the head
+ * widens in a gulp for `GULP_MS`, and what it swallowed is a lump behind it that stays where it
+ * was eaten as the body slides on, gone within `LUMP_MS`.
+ */
+const MOUTH_OPENING_MS = 300;
+const MOUTH_OPEN_MS = 80;
+const MOUTH_SHUT_MS = 70;
+const GULP_MS = 300;
+/** The head's widening with the mouth wide open, and at the height of a gulp. */
+const MOUTH_GIRTH = 0.16;
+const GULP_GIRTH = 0.24;
+/** The eaten apple shrinks to this as the head slides onto it, going into the mouth. */
+const APPLE_IN_MOUTH = 0.7;
+/** The apple in the mouth stays this far in front of the head's centre (cells) until swallowed. */
+const APPLE_HELD_AHEAD = 0.3;
+/** A lump's widening of the body at its height, as a share of its width. */
+const LUMP_SWELL = 0.5;
+const LUMP_MS = 340;
+/** How long a lump is along the body (cells; the bell curve's width). */
+const LUMP_LENGTH = 0.42;
+
 function easeOutBack(progress: number): number {
   const overshoot = 1.7;
   const t = progress - 1;
   return 1 + (overshoot + 1) * t * t * t + overshoot * t * t;
 }
 
-function drawApple({ context, scene, cellSize }: Frame, cell: GridCell, scale: number): void {
+function drawApple(frame: Frame, cell: GridCell, scale: number): void {
+  drawAppleAt(frame, { x: cell.x + 0.5, y: cell.y + 0.5 }, scale);
+}
+
+function drawAppleAt({ context, scene, cellSize }: Frame, centre: CellPosition, scale: number): void {
   // The pop-in easing starts a hair below zero; a negative size would make arc() throw.
   const size = cellSize * Math.max(0, scale);
-  const x = (cell.x + 0.5) * cellSize - size / 2;
-  const y = (cell.y + 0.5) * cellSize - size / 2;
+  const x = centre.x * cellSize - size / 2;
+  const y = centre.y * cellSize - size / 2;
   if (scene.sprites) {
     scene.sprites.drawApple(context, x, y, size);
     return;
@@ -185,15 +221,16 @@ function drawSnake(frame: Frame, seat: SnakeSeatView): void {
   const opacity = snakeOpacity(seat, previousSeat, scene);
   if (opacity <= 0) return;
   const previousBody = seat.alive && previousSeat ? previousSeat.body : null;
-  const path = snakeBodyPath(seat.body, seat.direction, previousBody, field, scene.progress);
-  if (!path) return;
+  const moving = snakeBodyPath(seat.body, seat.direction, previousBody, field, scene.progress);
+  if (!moving) return;
   const color = seat.alive
     ? snakeColor(seat.slot)
     : previousSeat?.alive
       ? mixed(CRASH_FLASH, deadSnakeColor(seat.slot), scene.progress)
       : deadSnakeColor(seat.slot);
   // Sampled once: the copies across a wrap-around border are the same line, shifted.
-  const line = sampleCentreline(path.points);
+  const line = sampleCentreline(moving.points);
+  const path = { ...moving, heading: headingAlong(line) ?? moving.heading };
   context.save();
   context.globalAlpha = opacity;
   // The centre line may run past a wrap-around border; shifted copies show the part that
@@ -201,14 +238,31 @@ function drawSnake(frame: Frame, seat: SnakeSeatView): void {
   for (const shift of borderShifts(path.points, field)) {
     context.save();
     context.translate(shift.x * frame.cellSize, shift.y * frame.cellSize);
-    drawBody(frame, line, color);
+    drawBody(frame, line, color, seat.alive ? lumpOf(seat, scene, line) : null);
     if (!seat.alive) drawDeadTongue(frame, path);
-    drawHead(frame, path, color);
+    const mouth = seat.alive ? mouthOpening(seat, path, scene, field) : 0;
+    const girth = seat.alive ? headGirth(seat, scene, mouth) : 1;
+    drawMouthInside(frame, path, girth, mouth);
+    if (mouth > 0) drawEatenApple(frame, path, seat);
+    drawHead(frame, path, color, girth, mouth);
     if (!seat.alive) drawDeadEyes(frame, path, color);
     context.restore();
   }
   if (seat.alive && seat.slot === scene.view.you) drawYouRing(frame, path.points[0]);
   context.restore();
+}
+
+/**
+ * Where the head looks: along the body behind it, from the centre line [`HEAD_LOOKBACK`] back to
+ * the head. Turning with the curve, the head stays on the body; turned on the spot, as the head
+ * cell's centre went round a corner, its back swung out past the body's side.
+ */
+function headingAlong(line: readonly CentrelinePoint[]): number | null {
+  const [head] = line;
+  if (!head) return null;
+  const back = line.find((point) => point.fromTail <= head.fromTail - HEAD_LOOKBACK) ?? line.at(-1) ?? head;
+  if (Math.hypot(head.x - back.x, head.y - back.y) < 1e-3) return null;
+  return Math.atan2(head.y - back.y, head.x - back.x);
 }
 
 /** Offsets (in cells) of the copies of a line that overlap the field. */
@@ -229,6 +283,8 @@ function borderShifts(points: readonly CellPosition[], field: FieldSize): CellPo
   return shifts;
 }
 
+/** How far back along the body (cells) the head takes its heading from. */
+const HEAD_LOOKBACK = 0.45;
 /** Head drawn as a plain disc until the sprite sheet has loaded. */
 const FALLBACK_HEAD_RADIUS = 0.4;
 /** The tail narrows over this length (cells) to TAIL_TIP of the tube's width. */
@@ -236,6 +292,8 @@ const TAIL_TAPER = 2.4;
 const TAIL_TIP = 0.32;
 /** The taper outline starts this far inside the full-width stroke, so no seam shows. */
 const TAPER_OVERLAP = 0.1;
+/** The body's last stretch at the head (cells), drawn with round ends; the head covers it. */
+const NECK = 0.5;
 /** Spots along the back, this far apart (cells). A whole fraction of a cell, so the pattern
  * lines up again after every tick's one-cell step. */
 const SPOT_SPACING = 0.5;
@@ -254,14 +312,18 @@ function bodyWidthAt(fromTail: number, taper: number): number {
  * narrowing towards the tail, with spots that sit on the body itself: they are counted from the
  * tail end, so they slide forward with the snake and show it moving.
  */
-function drawBody(frame: Frame, line: readonly CentrelinePoint[], color: RgbColor): void {
+function drawBody(frame: Frame, line: readonly CentrelinePoint[], color: RgbColor, lump: Lump | null): void {
   const { context, cellSize } = frame;
   const length = line[0]?.fromTail ?? 0;
   if (line.length < 2 || length <= 0) return;
   const taper = Math.min(TAIL_TAPER, length * 0.4);
   // The full-width part is one stroke; the taper is a filled outline per layer, so the three
-  // bands narrow together and the edge stays smooth.
-  const full = strokeVertices(line.filter((point) => point.fromTail >= taper));
+  // bands narrow together and the edge stays smooth. The stroke's ends are cut square, for the
+  // taper to continue it; at the head end a square corner showed beside a head turning round a
+  // corner, so the last bit there is a stroke of its own with round ends over it.
+  const neckStart = Math.max(taper, length - NECK);
+  const full = strokeVertices(line.filter((point) => point.fromTail >= taper && point.fromTail <= neckStart));
+  const neck = strokeVertices(line.filter((point) => point.fromTail >= neckStart));
   const tail = line.filter((point) => point.fromTail <= taper + TAPER_OVERLAP);
   const layers = [
     { width: TUBE.width, sheetColor: TUBE.outline },
@@ -270,23 +332,31 @@ function drawBody(frame: Frame, line: readonly CentrelinePoint[], color: RgbColo
   ];
   for (const layer of layers) {
     const style = cssColor(tintedBySprite(color, layer.sheetColor));
-    if (full.length >= 2) {
-      context.beginPath();
-      for (const [index, point] of full.entries()) {
-        if (index === 0) context.moveTo(point.x * cellSize, point.y * cellSize);
-        else context.lineTo(point.x * cellSize, point.y * cellSize);
-      }
-      // Butt at the tail side, where the taper outline continues it; the head covers the
-      // other end.
-      context.lineCap = "butt";
-      context.lineJoin = "round";
-      context.lineWidth = layer.width * cellSize;
-      context.strokeStyle = style;
-      context.stroke();
-    }
+    context.lineJoin = "round";
+    context.lineWidth = layer.width * cellSize;
+    context.strokeStyle = style;
+    strokeAlong(context, full, "butt", cellSize);
+    strokeAlong(context, neck, "round", cellSize);
     fillTaper(context, tail, taper, layer.width * cellSize, cellSize, style);
+    if (lump) fillLump(context, line, lump, taper, layer.width * cellSize, cellSize, style);
   }
   drawSpots(frame, line, length, taper, color);
+}
+
+function strokeAlong(
+  context: CanvasRenderingContext2D,
+  points: readonly CentrelinePoint[],
+  cap: CanvasLineCap,
+  cellSize: number,
+): void {
+  if (points.length < 2) return;
+  context.beginPath();
+  for (const [index, point] of points.entries()) {
+    if (index === 0) context.moveTo(point.x * cellSize, point.y * cellSize);
+    else context.lineTo(point.x * cellSize, point.y * cellSize);
+  }
+  context.lineCap = cap;
+  context.stroke();
 }
 
 /**
@@ -381,18 +451,189 @@ function drawSpots(
   context.restore();
 }
 
-function drawHead(frame: Frame, path: SnakeBodyPath, color: RgbColor): void {
+const smooth = (t: number) => {
+  const clamped = Math.min(1, Math.max(0, t));
+  return clamped * clamped * (3 - 2 * clamped);
+};
+
+/** Swallowed food: where in the body (cells from the tail end), how much it widens it there. */
+interface Lump {
+  readonly fromTail: number;
+  readonly swell: number;
+}
+
+/** Milliseconds since the head was on the food it ate last (negative while it slides onto it). */
+function sinceLastMeal(seat: SnakeSeatView, scene: SnakeScene): number | null {
+  if (seat.lastMealTick === undefined) return null;
+  const { view, progress } = scene;
+  // The head is on the food's cell at the end of the tick it eats in.
+  return (Number(view.tick - seat.lastMealTick) - 1 + progress) * view.tickIntervalMs;
+}
+
+/**
+ * The lump of the food just swallowed: it stays on the cell it was eaten on, so the body slides
+ * on through it, rises behind the head and goes down within [`LUMP_MS`].
+ */
+function lumpOf(seat: SnakeSeatView, scene: SnakeScene, line: readonly CentrelinePoint[]): Lump | null {
+  const since = sinceLastMeal(seat, scene);
+  if (since === null || since <= 0 || since >= LUMP_MS) return null;
+  const behindHead = since / scene.view.tickIntervalMs;
+  const fromTail = (line[0]?.fromTail ?? 0) - behindHead;
+  const swell = LUMP_SWELL * smooth(behindHead / 0.5) * (1 - smooth(since / LUMP_MS));
+  return fromTail > 0 && swell > 0.01 ? { fromTail, swell } : null;
+}
+
+/** One tube layer's lump, as discs along the centre line widened by a bell curve. */
+function fillLump(
+  context: CanvasRenderingContext2D,
+  line: readonly CentrelinePoint[],
+  lump: Lump,
+  taper: number,
+  width: number,
+  cellSize: number,
+  style: string,
+): void {
+  const reach = 2.5 * LUMP_LENGTH;
+  context.beginPath();
+  // `line` runs head first, its distances from the tail falling, and the lump is near the head;
+  // every other point is enough for discs this wide.
+  for (let index = 0; index < line.length; index += 2) {
+    const point = line[index];
+    if (!point) break;
+    const offset = point.fromTail - lump.fromTail;
+    if (offset > reach) continue;
+    if (offset < -reach) break;
+    const bell = Math.exp(-((offset / LUMP_LENGTH) ** 2));
+    const radius = (width * bodyWidthAt(point.fromTail, taper) * (1 + lump.swell * bell)) / 2;
+    context.moveTo(point.x * cellSize + radius, point.y * cellSize);
+    context.arc(point.x * cellSize, point.y * cellSize, radius, 0, Math.PI * 2);
+  }
+  context.fillStyle = style;
+  context.fill();
+}
+
+/**
+ * Milliseconds until the head is on food straight ahead, or on the food it eats this tick
+ * (negative once it is, while the mouth shuts); `null` when there is none near enough to open
+ * the mouth for. With the direction it is on the way in.
+ */
+function timeToBite(
+  seat: SnakeSeatView,
+  scene: SnakeScene,
+  field: FieldSize,
+): { ms: number; direction: SnakeDirection } | null {
+  const { view } = scene;
+  const tickMs = view.tickIntervalMs;
+  const since = sinceLastMeal(seat, scene);
+  if (since !== null && since < MOUTH_SHUT_MS) return { ms: -since, direction: seat.direction };
+  const [head] = seat.body;
+  if (!head) return null;
+  const direction = seat.queuedTurns[0] ?? seat.direction;
+  const reach = Math.ceil(MOUTH_OPENING_MS / tickMs);
+  let cell: GridCell | null = head;
+  for (let cells = 1; cells <= reach && cell; cells++) {
+    cell = cellAhead(cell, direction, view.wallCollisionMode, field);
+    const ahead = cell;
+    if (ahead && view.food.some((food) => sameCell(food, ahead))) {
+      return { ms: (cells + 1 - scene.progress) * tickMs, direction };
+    }
+  }
+  return null;
+}
+
+function cellAhead(
+  cell: GridCell,
+  direction: SnakeDirection,
+  walls: SnakeWallCollisionMode,
+  field: FieldSize,
+): GridCell | null {
+  const step = stepOf(direction);
+  const x = cell.x + step.dx;
+  const y = cell.y + step.dy;
+  if (walls === SnakeWallCollisionMode.WRAP_AROUND) {
+    return { x: (x + field.width) % field.width, y: (y + field.height) % field.height };
+  }
+  return x >= 0 && y >= 0 && x < field.width && y < field.height ? { x, y } : null;
+}
+
+/** How wide open the mouth is, 0 shut to 1: open only as far as the head faces the food. */
+function mouthOpening(seat: SnakeSeatView, path: SnakeBodyPath, scene: SnakeScene, field: FieldSize): number {
+  const bite = timeToBite(seat, scene, field);
+  if (!bite || bite.ms >= MOUTH_OPENING_MS) return 0;
+  const step = stepOf(bite.direction);
+  const facing = Math.max(0, Math.cos(Math.atan2(step.dy, step.dx) - path.heading)) ** 6;
+  const opening =
+    bite.ms > MOUTH_OPEN_MS
+      ? smooth((MOUTH_OPENING_MS - bite.ms) / (MOUTH_OPENING_MS - MOUTH_OPEN_MS))
+      : bite.ms > 0
+        ? 1
+        : 1 - smooth(-bite.ms / MOUTH_SHUT_MS);
+  return facing * opening;
+}
+
+/** How many times its width the head is: the jaws spread as the mouth opens, then a gulp. */
+function headGirth(seat: SnakeSeatView, scene: SnakeScene, mouth: number): number {
+  const since = sinceLastMeal(seat, scene);
+  const gulp =
+    since === null || since < 0 || since > GULP_MS
+      ? 0
+      : since < MOUTH_SHUT_MS
+        ? smooth(since / MOUTH_SHUT_MS)
+        : 1 - smooth((since - MOUTH_SHUT_MS) / (GULP_MS - MOUTH_SHUT_MS));
+  return 1 + MOUTH_GIRTH * mouth + GULP_GIRTH * gulp;
+}
+
+/**
+ * The apple being eaten, again over the inside of the mouth (it is drawn under the snake with
+ * the rest of the food too), so it goes in between the jaws: shrinking as the head slides onto
+ * it, then carried in the mouth as the jaws shut on it.
+ */
+function drawEatenApple(frame: Frame, path: SnakeBodyPath, seat: SnakeSeatView): void {
+  const head = path.points[0];
+  const since = sinceLastMeal(seat, frame.scene);
+  const tickMs = frame.scene.view.tickIntervalMs;
+  if (!head || since === null || since < -tickMs || since >= MOUTH_SHUT_MS) return;
+  const toCell = -since / tickMs;
+  if (toCell > APPLE_HELD_AHEAD) {
+    const step = stepOf(seat.direction);
+    const centre = { x: head.x + step.dx * toCell, y: head.y + step.dy * toCell };
+    drawAppleAt(frame, centre, 1 - (1 - APPLE_IN_MOUTH) * (1 - toCell));
+    return;
+  }
+  // Held between the jaws, then drawn in as they shut.
+  const shut = Math.max(0, since) / MOUTH_SHUT_MS;
+  const ahead = APPLE_HELD_AHEAD * (1 - 0.6 * shut);
+  const centre = { x: head.x + Math.cos(path.heading) * ahead, y: head.y + Math.sin(path.heading) * ahead };
+  drawAppleAt(frame, centre, (1 - (1 - APPLE_IN_MOUTH) * (1 - APPLE_HELD_AHEAD)) * (1 - 0.35 * shut));
+}
+
+function drawMouthInside(frame: Frame, path: SnakeBodyPath, girth: number, mouth: number): void {
+  const { context, cellSize, scene } = frame;
+  const head = path.points[0];
+  if (!head || !scene.sprites || mouth <= 0) return;
+  scene.sprites.drawMouthInside(
+    context,
+    head.x * cellSize,
+    head.y * cellSize,
+    cellSize,
+    path.heading,
+    girth,
+    mouth,
+  );
+}
+
+function drawHead(frame: Frame, path: SnakeBodyPath, color: RgbColor, girth: number, mouth: number): void {
   const { context, cellSize, scene } = frame;
   const head = path.points[0];
   if (!head) return;
   const x = head.x * cellSize;
   const y = head.y * cellSize;
   if (scene.sprites) {
-    scene.sprites.drawHead(context, color, x, y, cellSize, path.heading);
+    scene.sprites.drawHead(context, color, x, y, cellSize, path.heading, girth, mouth);
     return;
   }
   context.beginPath();
-  context.arc(x, y, FALLBACK_HEAD_RADIUS * cellSize, 0, Math.PI * 2);
+  context.arc(x, y, FALLBACK_HEAD_RADIUS * cellSize * girth, 0, Math.PI * 2);
   context.fillStyle = cssColor(color);
   context.fill();
 }

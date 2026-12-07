@@ -308,6 +308,7 @@ impl Game for Snake {
                     death: seat.death,
                     score: seat.score,
                     survival_bonus: self.survival_bonus(slot),
+                    last_meal: seat.last_meal,
                 })
                 .collect(),
             food: self.food.clone(),

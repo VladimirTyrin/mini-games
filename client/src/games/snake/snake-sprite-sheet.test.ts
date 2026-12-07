@@ -24,6 +24,14 @@ function recordingContext(): CanvasRenderingContext2D {
     restore: () => undefined,
     translate: () => undefined,
     rotate: () => undefined,
+    beginPath: () => undefined,
+    moveTo: () => undefined,
+    lineTo: () => undefined,
+    ellipse: () => undefined,
+    rect: () => undefined,
+    clip: () => undefined,
+    closePath: () => undefined,
+    stroke: () => undefined,
   } as unknown as CanvasRenderingContext2D;
   return context;
 }
@@ -70,5 +78,22 @@ describe("SnakeSpriteSheet", () => {
       SPRITE_PIXELS,
       SPRITE_PIXELS,
     ]);
+  });
+
+  it("with the mouth open draws the head as two jaws, each a half of it", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () => recordingContext() as unknown as RenderingContext,
+    );
+    const image = document.createElement("canvas");
+    image.width = 5 * SPRITE_PIXELS;
+    image.height = 4 * SPRITE_PIXELS;
+    const sheet = SnakeSpriteSheet.cutFrom(image);
+    const board = recordingContext();
+    sheet?.drawHead(board, { red: 34, green: 197, blue: 94 }, 0, 0, 64, 0, 1, 1);
+
+    const jaws = drawn.filter((call) => call.target === board);
+    expect(jaws).toHaveLength(2);
+    expect(jaws[0]?.source).toBe(jaws[1]?.source);
+    expect(jaws[0]?.args).toEqual(jaws[1]?.args);
   });
 });

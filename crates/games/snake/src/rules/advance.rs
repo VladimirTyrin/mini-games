@@ -93,6 +93,7 @@ impl Snake {
                 self.grid.set(tail, CellContent::Empty);
             }
         }
+        let step = self.steps;
         for ((slot, seat), plan) in Slot::all(self.seats.len())
             .zip(self.seats.iter_mut())
             .zip(plans)
@@ -101,6 +102,7 @@ impl Snake {
                 if eats_food {
                     self.food.retain(|&food| food != target);
                     seat.score.increment();
+                    seat.last_meal = Some(step);
                 }
                 seat.body.push_front(target);
                 self.grid.set(target, CellContent::Body(slot));

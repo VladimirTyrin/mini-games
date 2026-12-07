@@ -1,6 +1,6 @@
 use mg_core::{PlayerKind, Slot};
 
-use crate::model::{Direction, Point, Score};
+use crate::model::{Direction, Point, Score, StepCount};
 use crate::rules::DeathReason;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct SnakeView {
     pub score: Score,
     /// [`crate::SURVIVAL_BONUS`] for the snake that outlived all the others, otherwise zero.
     pub survival_bonus: Score,
+    /// The step that last moved its head onto food, for drawing the swallow.
+    pub last_meal: Option<StepCount>,
 }
 
 impl SnakeView {

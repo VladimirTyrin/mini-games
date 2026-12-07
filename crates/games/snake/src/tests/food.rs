@@ -1,8 +1,9 @@
-use mg_core::{CommandError, CoreRng, Game};
+use mg_core::{CommandError, CoreRng, Game, Viewer};
 
-use super::support::{arrange, field_settings, humans, new_game, point, put_food};
+use super::support::{arrange, field_settings, humans, line, new_game, point, put_food};
 use crate::{
-    DeadSnakeBehavior, Direction, Point, RawSettings, Refusal, Snake, WallCollisionMode, WorldEvent,
+    DeadSnakeBehavior, Direction, Point, RawSettings, Refusal, Snake, StepCount, WallCollisionMode,
+    WorldEvent,
 };
 
 fn game(max_food_count: u32, food_spawn_permille: u32) -> Snake {
@@ -115,5 +116,26 @@ fn invalid_spawns_are_rejected_without_side_effects() {
     assert_eq!(
         game.apply_world(&WorldEvent::SpawnFood(point(2, 0))),
         Err(CommandError::Illegal(Refusal::FoodCapReached))
+    );
+}
+
+#[test]
+fn the_view_tells_when_a_snake_last_ate() {
+    let mut game = game(1, 1);
+    arrange(
+        &mut game,
+        &[(line(point(5, 5), Direction::Down, 3), Direction::Up)],
+    );
+    put_food(&mut game, point(5, 3));
+    let last_meal = |game: &Snake| game.view(Viewer::Spectator).snakes[0].last_meal;
+    game.step();
+    assert_eq!(last_meal(&game), None);
+    game.step();
+    assert_eq!(last_meal(&game), Some(StepCount::new(2)));
+    game.step();
+    assert_eq!(
+        last_meal(&game),
+        Some(StepCount::new(2)),
+        "kept until the next meal"
     );
 }

@@ -268,6 +268,7 @@ fn seat_view_to_wire(snake: &SnakeView) -> proto::SnakeSeatView {
             .into(),
         score: snake.score.get(),
         survival_bonus: snake.survival_bonus.get(),
+        last_meal_tick: snake.last_meal.map(|step| step.get()),
     }
 }
 

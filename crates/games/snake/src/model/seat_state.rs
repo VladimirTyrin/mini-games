@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use mg_core::{CommandError, PlayerKind};
 
 use crate::io::INPUT_BUFFER;
-use crate::model::{Direction, Point, Score};
+use crate::model::{Direction, Point, Score, StepCount};
 use crate::rules::{DeathReason, Refusal};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +15,9 @@ pub(crate) struct SeatState {
     pub(crate) queued_turns: Vec<Direction>,
     pub(crate) death: Option<DeathReason>,
     pub(crate) score: Score,
+    /// The step that last moved the head onto food. Only drawn (the swallow), so not part of
+    /// the state hash.
+    pub(crate) last_meal: Option<StepCount>,
 }
 
 impl SeatState {
@@ -26,6 +29,7 @@ impl SeatState {
             queued_turns: Vec::with_capacity(INPUT_BUFFER),
             death: None,
             score: Score::ZERO,
+            last_meal: None,
         }
     }
 
