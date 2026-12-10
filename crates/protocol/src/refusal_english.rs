@@ -29,6 +29,7 @@ pub fn refusal_english(refusal: &proto::Refusal) -> &'static str {
         Some(Reason::WordHunt(value)) => game_english::<mg_word_hunt::Refusal>(value),
         Some(Reason::Checkers(value)) => game_english::<mg_checkers::Refusal>(value),
         Some(Reason::SeaBattle(value)) => game_english::<mg_sea_battle::Refusal>(value),
+        Some(Reason::Sudoku(value)) => game_english::<mg_sudoku::Refusal>(value),
         // xtask:refusal_english
     };
     english.unwrap_or(UNKNOWN)

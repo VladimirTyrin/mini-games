@@ -9,6 +9,7 @@ import { tictactoePlugin } from "./tictactoe";
 import { wordHuntPlugin } from "./word-hunt";
 import { checkersPlugin } from "./checkers";
 import { seaBattlePlugin } from "./sea-battle";
+import { sudokuPlugin } from "./sudoku";
 // xtask:imports
 
 /** Every game the UI knows. Order is the order on the home screen. */
@@ -21,6 +22,7 @@ export const gamePlugins: readonly GamePlugin[] = [
   wordHuntPlugin,
   checkersPlugin,
   seaBattlePlugin,
+  sudokuPlugin,
   // xtask:plugins
 ];
 

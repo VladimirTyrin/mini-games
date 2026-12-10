@@ -11,6 +11,7 @@
     <string name="push_invite_body_word_hunt">Угадай слово: нажми, чтобы присоединиться.</string>
     <string name="push_invite_body_checkers">Шашки: нажми, чтобы присоединиться.</string>
     <string name="push_invite_body_sea_battle">Морской бой: нажми, чтобы присоединиться.</string>
+    <string name="push_invite_body_sudoku">Судоку: нажми, чтобы присоединиться.</string>
     <string name="push_invite_accepted_elsewhere">%1$s: приглашение принято на другом устройстве.</string>
     <string name="push_invite_declined_elsewhere">%1$s: приглашение отклонено на другом устройстве.</string>
     <string name="push_friend_request">%1$s хочет добавить тебя в друзья.</string>

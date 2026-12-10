@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package minigames.v2;
+
+// Cells are addressed by index in reading order: row * 9 + column. Digits are 1..=9.
+
+enum SudokuLevel {
+  SUDOKU_LEVEL_UNSPECIFIED = 0;
+  // Singles only, many clues.
+  SUDOKU_LEVEL_EASY = 1;
+  // Singles only, few clues.
+  SUDOKU_LEVEL_MEDIUM = 2;
+  // Needs locked candidates or naked/hidden pairs and triples.
+  SUDOKU_LEVEL_HARD = 3;
+  // Needs X-Wing, Swordfish or XY-Wing.
+  SUDOKU_LEVEL_EXPERT = 4;
+}
+
+enum SudokuChecking {
+  SUDOKU_CHECKING_UNSPECIFIED = 0;
+  // Conflicts show only once every cell is filled.
+  SUDOKU_CHECKING_WHEN_FULL = 1;
+  // Conflicts show as soon as they appear.
+  SUDOKU_CHECKING_LIVE = 2;
+}
+
+message SudokuSettings {
+  SudokuLevel level = 1;
+  SudokuChecking checking = 2;
+}
+
+message SudokuPlace {
+  uint32 cell = 1;
+  uint32 digit = 2;
+}
+
+message SudokuErase {
+  uint32 cell = 1;
+}
+
+message SudokuToggleNote {
+  uint32 cell = 1;
+  uint32 digit = 2;
+}
+
+message SudokuUndo {}
+
+message SudokuCommand {
+  oneof command {
+    SudokuPlace place = 1;
+    SudokuErase erase = 2;
+    SudokuToggleNote toggle_note = 3;
+    SudokuUndo undo = 4;
+  }
+}
+
+message SudokuPuzzleDealt {
+  // 81 values in reading order: the clue, or 0 for a blank cell.
+  repeated uint32 givens = 1;
+}
+
+message SudokuWorldEvent {
+  oneof event {
+    SudokuPuzzleDealt puzzle_dealt = 1;
+  }
+}
+
+enum SudokuCellKind {
+  SUDOKU_CELL_KIND_UNSPECIFIED = 0;
+  // A clue of the puzzle.
+  SUDOKU_CELL_KIND_GIVEN = 1;
+  // A digit the player placed.
+  SUDOKU_CELL_KIND_FILLED = 2;
+  // No digit; maybe notes.
+  SUDOKU_CELL_KIND_OPEN = 3;
+}
+
+message SudokuCell {
+  SudokuCellKind kind = 1;
+  // 0 for an open cell.
+  uint32 digit = 2;
+  // Pencil marks of an open cell, ascending.
+  repeated uint32 notes = 3;
+}
+
+enum SudokuPhase {
+  SUDOKU_PHASE_UNSPECIFIED = 0;
+  // Before the first frame deals the puzzle.
+  SUDOKU_PHASE_DEALING = 1;
+  SUDOKU_PHASE_PLAYING = 2;
+  SUDOKU_PHASE_SOLVED = 3;
+  // The player left.
+  SUDOKU_PHASE_ABANDONED = 4;
+}
+
+message SudokuView {
+  SudokuLevel level = 1;
+  SudokuChecking checking = 2;
+  SudokuPhase phase = 3;
+  // 81 cells in reading order.
+  repeated SudokuCell cells = 4;
+  // Cells clashing with a cell they see, ascending; empty unless the checking shows them now.
+  repeated uint32 conflicts = 5;
+  // placed[digit - 1]: cells holding the digit, clues included.
+  repeated uint32 placed = 6;
+  bool can_undo = 7;
+  // The cell the last move changed (Undo included); unset before the first move.
+  optional uint32 last_changed = 8;
+}
+
+// Why a move is refused. Carried in `Refusal`; the client words each value.
+enum SudokuRefusal {
+  SUDOKU_REFUSAL_UNSPECIFIED = 0;
+  SUDOKU_REFUSAL_NOT_DEALT_YET = 1;
+  // Clues never change.
+  SUDOKU_REFUSAL_GIVEN_CELL = 2;
+  // Notes go in empty cells only.
+  SUDOKU_REFUSAL_CELL_FILLED = 3;
+  SUDOKU_REFUSAL_NOTHING_TO_ERASE = 4;
+  SUDOKU_REFUSAL_NOTHING_TO_UNDO = 5;
+}

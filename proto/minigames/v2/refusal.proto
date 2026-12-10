@@ -9,6 +9,7 @@ import "minigames/v2/numbers_match.proto";
 import "minigames/v2/word_hunt.proto";
 import "minigames/v2/checkers.proto";
 import "minigames/v2/sea_battle.proto";
+import "minigames/v2/sudoku.proto";
 // xtask:imports
 
 // Why the server or the core refused a command: in ErrorResponse (with
@@ -25,6 +26,7 @@ message Refusal {
     WordHuntRefusal word_hunt = 6;
     CheckersRefusal checkers = 7;
     SeaBattleRefusal sea_battle = 8;
+    SudokuRefusal sudoku = 9;
     // xtask:Refusal
   }
 }

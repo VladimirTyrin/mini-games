@@ -11,6 +11,7 @@
     <string name="push_invite_body_word_hunt">Word Hunt: tap to join.</string>
     <string name="push_invite_body_checkers">Checkers: tap to join.</string>
     <string name="push_invite_body_sea_battle">Sea Battle: tap to join.</string>
+    <string name="push_invite_body_sudoku">Sudoku: tap to join.</string>
     <string name="push_invite_accepted_elsewhere">You joined %1$s\'s game on another device.</string>
     <string name="push_invite_declined_elsewhere">You declined %1$s\'s invitation on another device.</string>
     <string name="push_friend_request">%1$s wants to be your friend.</string>

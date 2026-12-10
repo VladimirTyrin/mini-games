@@ -51,6 +51,10 @@ fn every_games_wire_refusal_reads_as_its_english_and_round_trips() {
         |value| proto::SeaBattleRefusal::try_from(value).is_ok(),
         Reason::SeaBattle,
     );
+    check_game::<mg_sudoku::Refusal>(
+        |value| proto::SudokuRefusal::try_from(value).is_ok(),
+        Reason::Sudoku,
+    );
     // xtask:check_game
 }
 

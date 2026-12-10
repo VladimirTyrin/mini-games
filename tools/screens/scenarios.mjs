@@ -64,6 +64,13 @@ const GAME_STARTS = {
     wait(1500),
     `for (let i = 0; i < 12; i++) { const open = [...(document.querySelectorAll('[role=grid]')[0]?.querySelectorAll('button:not(:disabled)') ?? [])]; open[(i * 37) % Math.max(1, open.length)]?.click(); ${wait(500)}; }`,
   ],
+  // A digit placed, a cell of notes, another cell picked: every kind of cell on screen.
+  sudoku: [
+    play,
+    waitFor('[data-testid="sudoku-digit-1"]'),
+    `{ const open = [...document.querySelectorAll('[data-testid^="sudoku-cell-"]')].filter((cell) => cell.textContent.trim() === ""); const press = (id) => document.querySelector(\`[data-testid="\${id}"]\`)?.click(); open[0]?.click(); press("sudoku-digit-4"); ${wait(200)}; open[1]?.click(); press("sudoku-notes"); for (const digit of [1, 2, 7]) { press(\`sudoku-digit-\${digit}\`); ${wait(100)}; } press("sudoku-notes"); open[2]?.click(); }`,
+    wait(400),
+  ],
 };
 
 const GAMES = Object.keys(GAME_STARTS);

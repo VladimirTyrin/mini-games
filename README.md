@@ -2,8 +2,9 @@
 
 Small games to play with friends or against bots: **Snake**, **Tic-Tac-Toe** (N in a row),
 **Stack Attack** (co-op crates), **2048**, **Numbers Match**, **Word Hunt** (guess a Russian
-or English word; word of the day or unlimited), **Checkers** (Russian draughts) and **Sea
-Battle** (place a fleet unseen, then sink the other one). Online, **Amoebae** is one endless world
+or English word; word of the day or unlimited), **Checkers** (Russian draughts), **Sea
+Battle** (place a fleet unseen, then sink the other one) and **Sudoku** (four levels, rated by the
+techniques they need). Online, **Amoebae** is one endless world
 for everyone: eat smaller cells, flee bigger ones.
 
 ## Play

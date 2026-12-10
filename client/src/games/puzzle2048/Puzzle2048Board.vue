@@ -11,7 +11,7 @@ import { useToastStore } from "@/stores/toasts";
 import { directionFromKey, directionFromSwipe } from "./move-direction";
 import ScoreBox from "./ScoreBox.vue";
 import TileBoard from "./TileBoard.vue";
-import { useElementSize } from "./use-element-size";
+import { useElementSize } from "@/render/use-element-size";
 
 const props = defineProps<{ controller: MatchController }>();
 const toasts = useToastStore();

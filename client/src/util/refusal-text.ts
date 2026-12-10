@@ -28,6 +28,8 @@ export function refusalText(refusal: Refusal | undefined, english?: string): str
         return texts.checkers[reason.value];
       case "seaBattle":
         return texts.seaBattle[reason.value];
+      case "sudoku":
+        return texts.sudoku[reason.value];
       // xtask:refusals
       default:
         return undefined;

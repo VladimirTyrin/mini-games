@@ -6,6 +6,7 @@ import { SeaBattleRefusal } from "@/proto/minigames/v2/sea_battle_pb";
 import { SnakeRefusal } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeRefusal } from "@/proto/minigames/v2/tictactoe_pb";
 import { WordHuntRefusal } from "@/proto/minigames/v2/word_hunt_pb";
+import { SudokuRefusal } from "@/proto/minigames/v2/sudoku_pb";
 // xtask:imports
 
 /**
@@ -76,6 +77,14 @@ export const refusals = {
     [SeaBattleRefusal.WRONG_SHIPS]: "A fleet is one ship of 4, two of 3, three of 2 and four of 1",
     [SeaBattleRefusal.SHIPS_TOUCH]: "Ships may not touch, not even at a corner",
   } satisfies Record<SeaBattleRefusal, string>,
+  sudoku: {
+    [SudokuRefusal.UNSPECIFIED]: "That is not allowed",
+    [SudokuRefusal.NOT_DEALT_YET]: "The puzzle is not ready yet",
+    [SudokuRefusal.GIVEN_CELL]: "Clues of the puzzle cannot be changed",
+    [SudokuRefusal.CELL_FILLED]: "Notes go in empty cells only",
+    [SudokuRefusal.NOTHING_TO_ERASE]: "The cell is empty already",
+    [SudokuRefusal.NOTHING_TO_UNDO]: "Nothing to undo",
+  } satisfies Record<SudokuRefusal, string>,
   // xtask:refusals
   settingRules: {
     [SettingRule.UNSPECIFIED]: "This value cannot be used",

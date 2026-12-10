@@ -1312,6 +1312,7 @@ dependencies = [
  "mg-sea-battle",
  "mg-snake",
  "mg-stack-attack",
+ "mg-sudoku",
  "mg-tictactoe",
  "mg-word-hunt",
  "pbjson",
@@ -1343,6 +1344,7 @@ dependencies = [
  "mg-sea-battle",
  "mg-snake",
  "mg-stack-attack",
+ "mg-sudoku",
  "mg-tictactoe",
  "mg-word-hunt",
  "serde_json",
@@ -1402,6 +1404,13 @@ dependencies = [
 
 [[package]]
 name = "mg-stack-attack"
+version = "2.1.0"
+dependencies = [
+ "mg-core",
+]
+
+[[package]]
+name = "mg-sudoku"
 version = "2.1.0"
 dependencies = [
  "mg-core",

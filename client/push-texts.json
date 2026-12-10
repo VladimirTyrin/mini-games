@@ -27,6 +27,10 @@
     "en": "Sea Battle: tap to join.",
     "ru": "Морской бой: нажми, чтобы присоединиться."
   },
+  "push_invite_body_sudoku": {
+    "en": "Sudoku: tap to join.",
+    "ru": "Судоку: нажми, чтобы присоединиться."
+  },
   "push_invite_accepted_elsewhere": {
     "en": "You joined %1$s's game on another device.",
     "ru": "%1$s: приглашение принято на другом устройстве."

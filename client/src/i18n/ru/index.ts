@@ -19,6 +19,7 @@ import { numbersMatch } from "./games/numbers-match";
 import { wordHunt } from "./games/word-hunt";
 import { checkers } from "./games/checkers";
 import { seaBattle } from "./games/sea-battle";
+import { sudoku } from "./games/sudoku";
 // xtask:imports
 
 import type { Messages } from "../messages";
@@ -46,6 +47,7 @@ export const ru: Messages = {
     wordHunt,
     checkers,
     seaBattle,
+    sudoku,
     // xtask:games
   },
 };

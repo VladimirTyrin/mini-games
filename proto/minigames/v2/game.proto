@@ -10,6 +10,7 @@ import "minigames/v2/numbers_match.proto";
 import "minigames/v2/word_hunt.proto";
 import "minigames/v2/checkers.proto";
 import "minigames/v2/sea_battle.proto";
+import "minigames/v2/sudoku.proto";
 // xtask:imports
 
 // Envelopes dispatching to per-game messages. Adding a game adds one case to each oneof
@@ -25,6 +26,7 @@ message GameSettings {
     WordHuntSettings word_hunt = 6;
     CheckersSettings checkers = 7;
     SeaBattleSettings sea_battle = 8;
+    SudokuSettings sudoku = 9;
     // xtask:GameSettings
   }
 }
@@ -39,6 +41,7 @@ message GameCommand {
     WordHuntCommand word_hunt = 6;
     CheckersCommand checkers = 7;
     SeaBattleCommand sea_battle = 8;
+    SudokuCommand sudoku = 9;
     // xtask:GameCommand
   }
 }
@@ -53,6 +56,7 @@ message GameWorldEvent {
     WordHuntWorldEvent word_hunt = 6;
     CheckersWorldEvent checkers = 7;
     SeaBattleWorldEvent sea_battle = 8;
+    SudokuWorldEvent sudoku = 9;
     // xtask:GameWorldEvent
   }
 }
@@ -68,6 +72,7 @@ message GameView {
     WordHuntView word_hunt = 6;
     CheckersView checkers = 7;
     SeaBattleView sea_battle = 8;
+    SudokuView sudoku = 9;
     // xtask:GameView
   }
 }

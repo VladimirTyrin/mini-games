@@ -69,6 +69,7 @@ mg-numbers-match = { path = "crates/games/numbers-match" }
 mg-word-hunt = { path = "crates/games/word-hunt" }
 mg-checkers = { path = "crates/games/checkers" }
 mg-sea-battle = { path = "crates/games/sea-battle" }
+mg-sudoku = { path = "crates/games/sudoku" }
 # xtask:game-crates
 mg-amoebae = { path = "crates/worlds/amoebae" }
 

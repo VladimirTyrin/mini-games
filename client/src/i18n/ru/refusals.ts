@@ -6,6 +6,7 @@ import { SeaBattleRefusal } from "@/proto/minigames/v2/sea_battle_pb";
 import { SnakeRefusal } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeRefusal } from "@/proto/minigames/v2/tictactoe_pb";
 import { WordHuntRefusal } from "@/proto/minigames/v2/word_hunt_pb";
+import { SudokuRefusal } from "@/proto/minigames/v2/sudoku_pb";
 // xtask:imports
 
 import type { Messages } from "../messages";
@@ -74,6 +75,14 @@ export const refusals: Messages["refusals"] = {
     [SeaBattleRefusal.WRONG_SHIPS]:
       "Флот — это один четырёхпалубный, два трёхпалубных, три двухпалубных и четыре однопалубных",
     [SeaBattleRefusal.SHIPS_TOUCH]: "Корабли не могут касаться, даже углами",
+  },
+  sudoku: {
+    [SudokuRefusal.UNSPECIFIED]: "Так нельзя",
+    [SudokuRefusal.NOT_DEALT_YET]: "Головоломка ещё не готова",
+    [SudokuRefusal.GIVEN_CELL]: "Цифры головоломки менять нельзя",
+    [SudokuRefusal.CELL_FILLED]: "Заметки ставятся только в пустые клетки",
+    [SudokuRefusal.NOTHING_TO_ERASE]: "Клетка и так пуста",
+    [SudokuRefusal.NOTHING_TO_UNDO]: "Отменять нечего",
   },
   // xtask:refusals
   settingRules: {
