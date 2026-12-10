@@ -50,8 +50,19 @@ const ANDROID_FILES = [
   /^client\/src\/stores\/app-update\b/,
 ];
 
+// Amoebae, the online world, in each section. Its texts, like the games', count as common web.
+const WORLD_FILES = {
+  core: /^crates\/worlds\/amoebae\//,
+  server: /^crates\/server\/(src\/world\/|examples\/world_load\.rs$)/,
+  protocol: /^proto\/minigames\/v2\/(amoebae|world)\.proto$/,
+  client: /^client\/src\/(worlds\/|stores\/world|views\/WorldView\.vue$)/,
+};
+
 /** Area of a file as [section, row]; null when the file is not counted. */
 function classify(path) {
+  for (const [section, pattern] of Object.entries(WORLD_FILES)) {
+    if (pattern.test(path)) return [section, "world:amoebae"];
+  }
   let match = path.match(/^crates\/games\/([^/]+)\//);
   if (match) return ["core", `game:${match[1]}`];
   if (path.startsWith("crates/core/")) return ["core", "mg-core"];
@@ -194,13 +205,18 @@ const sections = [
     row("registry", "core/registry"),
     row("Games, all", "core/games"),
     ...gameRows("core"),
+    row("Amoebae (world)", "core/world:amoebae"),
   ]],
-  ["Server (Rust)", "server", [row("crates/server", "server/server")]],
+  ["Server (Rust)", "server", [
+    row("crates/server, common", "server/server"),
+    row("Amoebae world actor", "server/world:amoebae"),
+  ]],
   ["Protocol", "protocol", [
     row(".proto, common", "protocol/proto-common"),
     row("crates/protocol, common", "protocol/protocol-crate"),
     row("Games, all (.proto + Rust mapping)", "protocol/games"),
     ...gameRows("protocol"),
+    row("Amoebae (world)", "protocol/world:amoebae"),
   ]],
   ["Client", "client", [
     row("Android-specific", "client/android"),
@@ -208,6 +224,7 @@ const sections = [
     row("WASM bridge (crates/wasm)", "client/wasm"),
     row("Games, all", "client/games"),
     ...gameRows("client"),
+    row("Amoebae (world)", "client/world:amoebae"),
   ]],
   ["Bots", "bots", [
     row("bot-sdk", "bots/bot-sdk"),
@@ -227,9 +244,15 @@ for (const [title, key, rows] of sections) {
   output.push(`## ${title}`, "", header, ...rows, row("Total", key, true), "");
 }
 
-output.push("## Per game, everywhere", "", "| Game | Rules (Rust) | Client | Protocol | Total |", "|---|--:|--:|--:|--:|");
-for (const [slug, name] of GAMES) {
-  const parts = ["core", "client", "protocol"].map((section) => get(`${section}/game:${slug}`).code);
+output.push(
+  "## Per game, everywhere",
+  "",
+  "| Game | Rules (Rust) | Server | Client | Protocol | Total |",
+  "|---|--:|--:|--:|--:|--:|",
+);
+const perGame = [...GAMES.map(([slug, name]) => [`game:${slug}`, name]), ["world:amoebae", "Amoebae (world)"]];
+for (const [key, name] of perGame) {
+  const parts = ["core", "server", "client", "protocol"].map((section) => get(`${section}/${key}`).code);
   output.push(`| ${name} | ${[...parts, parts.reduce((a, b) => a + b, 0)].map(number).join(" | ")} |`);
 }
 output.push("");
