@@ -17,8 +17,9 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
 // second language past 250: every text in English and Russian (Cyrillic is two bytes a letter),
 // How to play twice, the refusal schemas. Both languages ship on purpose: the app (and its APK)
 // must work alone, offline, in either (docs/localization.md). Amoebae, the online world (its
-// snapshot and world schemas, the canvas renderer, the world screen and its texts), past 270.
-const budgetsKiB = { js: 280, wasm: 280, css: 30 };
+// snapshot and world schemas, the canvas renderer, the world screen and its texts), past 270, the
+// ninth game (Sudoku: grid, digit pad, stats, schemas, texts in both languages) past 285.
+const budgetsKiB = { js: 295, wasm: 280, css: 30 };
 const totals = { js: 0, wasm: 0, css: 0 };
 const assetName = /[\w.-]+\.(?:js|wasm|css)\b/g;
 
