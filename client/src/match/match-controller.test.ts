@@ -42,6 +42,7 @@ class FakeSource implements MatchSource {
   readonly kind = "online";
   readonly header = create(MatchHeaderSchema, { matchId: "m" });
   readonly mySlot = 0;
+  readonly seatsHere = [0];
   readonly events = new Emitter<MatchSourceEvents>();
   catchUpRequests = 0;
   on<K extends keyof MatchSourceEvents>(event: K, handler: (payload: MatchSourceEvents[K]) => void) {

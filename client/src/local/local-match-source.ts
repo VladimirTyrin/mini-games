@@ -48,11 +48,14 @@ export class LocalMatchSource implements MatchSource {
   /** Why the game is held; it runs again only once every reason is gone. */
   private readonly pauseReasons = new Set<PauseReason>();
 
+  readonly mySlot: number | null;
+
   constructor(
     readonly header: MatchHeader,
-    /** `null`: the person here watches a table of bots. */
-    readonly mySlot: number | null,
+    /** Several: people share this device; none: the person here watches a table of bots. */
+    readonly seatsHere: readonly number[],
   ) {
+    this.mySlot = seatsHere.length === 1 ? (seatsHere[0] ?? null) : null;
     this.worker = new Worker(new URL("./local-authority.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (event: MessageEvent<FromWorker>) => this.onMessage(event.data);
     // The worker script itself failed (did not load, threw outside a message): nothing will
@@ -78,11 +81,11 @@ export class LocalMatchSource implements MatchSource {
       header: toBinary(MatchHeaderSchema, this.header),
       seedHigh: seed[0] ?? 0,
       seedLow: seed[1] ?? 0,
-      watchedSeats: this.mySlot === null ? this.header.seats.length : 0,
+      watchedSeats: this.seatsHere.length === 0 ? this.header.seats.length : 0,
     });
   }
 
-  submit(command: GameCommandInit): Promise<void> {
+  submit(command: GameCommandInit, slot = this.mySlot): Promise<void> {
     if (!this.started)
       return Promise.reject(
         new CommandRejectedError(commonRefusal(CommonRefusal.MALFORMED), "the match has not started yet"),
@@ -91,8 +94,7 @@ export class LocalMatchSource implements MatchSource {
       return Promise.reject(
         new CommandRejectedError(commonRefusal(CommonRefusal.PAUSED), "the game is paused"),
       );
-    const slot = this.mySlot;
-    if (slot === null)
+    if (slot === null || !this.seatsHere.includes(slot))
       return Promise.reject(
         new CommandRejectedError(commonRefusal(CommonRefusal.NOT_PLAYING), "you are watching"),
       );

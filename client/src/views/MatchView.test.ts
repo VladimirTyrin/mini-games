@@ -92,11 +92,9 @@ async function watchingReplay(): Promise<ReplayMatchSource> {
 }
 
 async function playingLocally(): Promise<VueWrapper> {
-  useMatchStore().startLocal(
-    create(GameSettingsSchema, { game: { case: "snake", value: {} } }),
-    [{ bot: null }],
-    "Sam",
-  );
+  useMatchStore().startLocal(create(GameSettingsSchema, { game: { case: "snake", value: {} } }), [
+    { bot: null, name: "Sam" },
+  ]);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/:any(.*)", component: MatchView }],

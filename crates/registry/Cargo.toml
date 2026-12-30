@@ -24,6 +24,7 @@ mg-word-hunt.workspace = true
 mg-checkers.workspace = true
 mg-sea-battle.workspace = true
 mg-sudoku.workspace = true
+mg-yatzy.workspace = true
 # xtask:game-deps
 thiserror = "2"
 

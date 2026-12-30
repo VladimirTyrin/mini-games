@@ -56,6 +56,7 @@ function endedMatch(game: string, changes: Partial<Record<string, unknown>> = {}
     droppedSlots: shallowRef(new Set()),
     ended: shallowRef(true),
     mySlot: 0,
+    seatsHere: [0],
     pauses: shallowRef([]),
     result: shallowRef(null),
     resultRevealAt: shallowRef(0),
@@ -83,10 +84,39 @@ const buttons = (controller: MatchController) => {
 describe("MatchOverlay", () => {
   beforeEach(() => setActivePinia(createPinia()));
 
+  it("names the winner when people share the device, and offers them another game", () => {
+    const wrapper = mount(MatchOverlay, {
+      props: {
+        controller: endedMatch("yatzy", {
+          mySlot: null,
+          seatsHere: [0, 1],
+          result: shallowRef(
+            create(MatchResultSchema, { kind: OutcomeKind.WINNER, winnerSlots: [1], scores: [200n, 250n] }),
+          ),
+          source: {
+            kind: "local",
+            header: {
+              settings: { game: { case: "yatzy" } },
+              seats: [
+                { slot: 0, player: { id: "you", displayName: "Ann" } },
+                { slot: 1, player: { id: "here-1", displayName: "Bob" } },
+              ],
+            },
+          },
+        }),
+      },
+    });
+    expect(wrapper.find("h2").text()).toBe("Bob wins");
+    expect(wrapper.text()).toContain("Play again");
+    wrapper.unmount();
+  });
+
   it("offers Play again to someone watching bots on this device", () => {
-    expect(buttons(endedMatch("snake", { mySlot: null })).some((text) => text.startsWith("Play again"))).toBe(
-      true,
-    );
+    expect(
+      buttons(endedMatch("snake", { mySlot: null, seatsHere: [] })).some((text) =>
+        text.startsWith("Play again"),
+      ),
+    ).toBe(true);
   });
 
   it("offers Play again to the lobby's host watching a table of bots", () => {
@@ -99,7 +129,7 @@ describe("MatchOverlay", () => {
     };
 
     expect(
-      buttons(endedMatch("snake", { mySlot: null, source: botsOnly })).some((text) =>
+      buttons(endedMatch("snake", { mySlot: null, seatsHere: [], source: botsOnly })).some((text) =>
         text.startsWith("Play again"),
       ),
     ).toBe(true);
@@ -135,7 +165,7 @@ describe("MatchOverlay", () => {
     };
     expect(buttons(endedMatch("tictactoe")).some((text) => text.startsWith("Play again"))).toBe(true);
     expect(
-      buttons(endedMatch("tictactoe", { mySlot: null, source: peopleOnline })).some((text) =>
+      buttons(endedMatch("tictactoe", { mySlot: null, seatsHere: [], source: peopleOnline })).some((text) =>
         text.startsWith("Play again"),
       ),
     ).toBe(false);

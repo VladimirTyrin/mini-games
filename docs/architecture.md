@@ -99,7 +99,9 @@ Actors, no shared locks:
   after its turn began when the move before was a bot's (`Timing::bot_move_min`), so a table of
   bots can be watched, and 250 ms right after a person's move (`Timing::bot_answer_min`): they
   saw their own move as long as they liked and need only a moment for what it brought (a hit, a
-  guessed letter). The local worker waits as long. All this unless the match moved on meanwhile (then it thinks again), handles SC2-style pauses (real-time: 60 s budget per seat, drop vote after 20 s, 3 s countdown; turn-based: waits only on the away seat's turn, without a limit, drop vote after 3 min; see protocol.md).
+  guessed letter). The local worker waits as long. A
+  game whose last change is still playing out on screen (Yatzy's rolling dice) holds its bots longer
+  (`Game::settle_ms`). All this unless the match moved on meanwhile (then it thinks again), handles SC2-style pauses (real-time: 60 s budget per seat, drop vote after 20 s, 3 s countdown; turn-based: waits only on the away seat's turn, without a limit, drop vote after 3 min; see protocol.md).
 
 - **World actor** (one task): the Amoebae world. Ticks `mg_amoebae::World` at 25 Hz and sends
   each member a binary `WorldFrame` of its area; joins come through the hub, inputs straight

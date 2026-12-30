@@ -55,6 +55,10 @@ fn every_games_wire_refusal_reads_as_its_english_and_round_trips() {
         |value| proto::SudokuRefusal::try_from(value).is_ok(),
         Reason::Sudoku,
     );
+    check_game::<mg_yatzy::Refusal>(
+        |value| proto::YatzyRefusal::try_from(value).is_ok(),
+        Reason::Yatzy,
+    );
     // xtask:check_game
 }
 

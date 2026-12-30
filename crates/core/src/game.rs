@@ -157,6 +157,12 @@ pub trait Game: Sized + Clone + Send + Debug + 'static {
         false
     }
 
+    /// How long the last change plays out on screen (dice still rolling). A host lets a bot move
+    /// no sooner than this after it, beside its own minimum. Turn-based games only.
+    fn settle_ms(&self) -> u32 {
+        0
+    }
+
     fn awaiting(&self) -> Awaiting;
 
     fn status(&self) -> Status;

@@ -168,6 +168,10 @@ the registry entry from `no_bots` to `bots`. A bot must return a legal move on i
   `Help` and optionally `describeEnd` (why the match ended, shown with the result). Every text
   comes from the game's dictionary, `t.games.<game>` (getters for the plugin's own fields, so
   they follow a language switch).
+- Optional plugin fields: `takesBots(settings)` when some settings leave no place for bots;
+  `sharesDevice` when several people may play on one device: the board then acts for every seat in
+  `controller.seatsHere` (Yatzy). `useResultPlace` lets a board show the result beside the field
+  instead of over it.
 - Texts — `client/src/i18n/en/games/<game>.ts` and `ru/games/<game>.ts`, added to `games` in
   both `index.ts` under the plugin's `settingsCase`; the game's proto `<Game>Refusal`, if it has
   one, gets a record in `en/refusals.ts` and `ru/refusals.ts` and a case in

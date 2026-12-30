@@ -72,14 +72,17 @@ function botIsOnTurn(): boolean {
 
 function driveBots(pace: BotPace): void {
   if (botMove !== null || !botIsOnTurn()) return;
-  botMove = setTimeout(() => {
-    botMove = null;
-    // Paused or stopped meanwhile: a resume drives the bots again.
-    if (!botIsOnTurn()) return;
-    host?.runBots();
-    sealAndPost();
-    driveBots("followable");
-  }, BOT_MOVE_MIN_MS[pace]);
+  botMove = setTimeout(
+    () => {
+      botMove = null;
+      // Paused or stopped meanwhile: a resume drives the bots again.
+      if (!botIsOnTurn()) return;
+      host?.runBots();
+      sealAndPost();
+      driveBots("followable");
+    },
+    Math.max(BOT_MOVE_MIN_MS[pace], host?.settleMs() ?? 0),
+  );
 }
 
 function startTicker(tickMs: number): void {

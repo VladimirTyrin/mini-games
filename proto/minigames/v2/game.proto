@@ -11,6 +11,7 @@ import "minigames/v2/word_hunt.proto";
 import "minigames/v2/checkers.proto";
 import "minigames/v2/sea_battle.proto";
 import "minigames/v2/sudoku.proto";
+import "minigames/v2/yatzy.proto";
 // xtask:imports
 
 // Envelopes dispatching to per-game messages. Adding a game adds one case to each oneof
@@ -27,6 +28,7 @@ message GameSettings {
     CheckersSettings checkers = 7;
     SeaBattleSettings sea_battle = 8;
     SudokuSettings sudoku = 9;
+    YatzySettings yatzy = 10;
     // xtask:GameSettings
   }
 }
@@ -42,6 +44,7 @@ message GameCommand {
     CheckersCommand checkers = 7;
     SeaBattleCommand sea_battle = 8;
     SudokuCommand sudoku = 9;
+    YatzyCommand yatzy = 10;
     // xtask:GameCommand
   }
 }
@@ -57,6 +60,7 @@ message GameWorldEvent {
     CheckersWorldEvent checkers = 7;
     SeaBattleWorldEvent sea_battle = 8;
     SudokuWorldEvent sudoku = 9;
+    YatzyWorldEvent yatzy = 10;
     // xtask:GameWorldEvent
   }
 }
@@ -73,6 +77,7 @@ message GameView {
     CheckersView checkers = 7;
     SeaBattleView sea_battle = 8;
     SudokuView sudoku = 9;
+    YatzyView yatzy = 10;
     // xtask:GameView
   }
 }
@@ -84,6 +89,7 @@ message BotKind {
     WordHuntBotKind word_hunt = 3;
     CheckersBotKind checkers = 4;
     SeaBattleBotKind sea_battle = 5;
+    YatzyBotKind yatzy = 6;
   }
 }
 

@@ -48,22 +48,32 @@ export type MatchSourceKind =
 export interface MatchSource {
   readonly kind: MatchSourceKind;
   readonly header: MatchHeader;
-  /** Seat of this client; `null` for observers and replays. */
+  /** Seat of this client; `null` for observers, replays and people sharing this device. */
   readonly mySlot: number | null;
+  /**
+   * Every seat played from this device: one's own, several when people pass one phone round, none
+   * for observers and replays.
+   */
+  readonly seatsHere: readonly number[];
   on<K extends keyof MatchSourceEvents>(
     event: K,
     handler: (payload: MatchSourceEvents[K]) => void,
   ): () => void;
   /** Starts delivering events; call after subscribing. */
   start(): void;
-  /** Rejects with `CommandRejectedError` when the authority refuses the command. */
-  submit(command: GameCommandInit): Promise<void>;
+  /**
+   * Rejects with `CommandRejectedError` when the authority refuses the command. `slot`: whose
+   * command it is when several seats are played here (one of `seatsHere`); one's own otherwise.
+   */
+  submit(command: GameCommandInit, slot?: number): Promise<void>;
   /**
    * A private command (a fleet): only the authority sees it. Rejects with
    * `CommandRejectedError` when the authority refuses it.
    */
   submitSecret(command: GameSecretCommandInit): Promise<void>;
   requestCatchUp(): void;
+  /** Replays only: at normal speed the frame just shown (dice rolling) plays out this long. */
+  holdNextFrame?(ms: number): void;
   voteDrop(slot: number): Promise<void>;
   leave(): void;
   /** Encoded ReplayFile, when available. */

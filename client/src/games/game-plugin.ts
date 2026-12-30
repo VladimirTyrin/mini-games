@@ -44,6 +44,10 @@ export interface GamePlugin {
    */
   describeSettings(settings: GameSettings, seats?: number): string[];
   botLabel(kind: BotKind): string;
+  /** Whether bots can play a match with these settings; without it they always can. */
+  takesBots?(settings: GameSettings): boolean;
+  /** Several people may play on one device, passing it round: the board plays every seat here. */
+  sharesDevice?: true;
   /** How to play, shown under the board and on the setup screen; see `controlsHintFor`. */
   controls: ControlsHint;
   /**

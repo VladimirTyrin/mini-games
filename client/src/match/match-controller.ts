@@ -62,7 +62,7 @@ export class MatchController {
   /** The game's own tick; 0 for turn-based games. */
   readonly gameTickMs: number;
   /** Replays may play faster or slower than the game; 1 everywhere else. */
-  private playbackRate = 1;
+  playbackRate = 1;
 
   /** `null` when this build does not know the game at all (see `incompatible`). */
   private mirror: Mirror | null;
@@ -137,8 +137,14 @@ export class MatchController {
     return this.source.mySlot;
   }
 
-  submit(command: GameCommandInit): Promise<void> {
-    return this.source.submit(command);
+  /** Every seat played from this device (see `MatchSource.seatsHere`). */
+  get seatsHere(): readonly number[] {
+    return this.source.seatsHere;
+  }
+
+  /** `slot`: whose command it is when several seats are played here; one's own otherwise. */
+  submit(command: GameCommandInit, slot?: number): Promise<void> {
+    return this.source.submit(command, slot);
   }
 
   submitSecret(command: GameSecretCommandInit): Promise<void> {
@@ -148,11 +154,10 @@ export class MatchController {
   /**
    * Why the rules would refuse this player's `command` on the state on screen; `null` when they
    * accept it. Reads `current`, so a computed that asks follows the match. The authority still
-   * decides: the screen may be a frame behind.
+   * decides: the screen may be a frame behind. `slot` as for `submit`.
    */
-  refusal(command: GameCommandInit): Refusal | null {
+  refusal(command: GameCommandInit, slot = this.source.mySlot): Refusal | null {
     void this.current.value;
-    const slot = this.source.mySlot;
     if (slot === null) return commonRefusal(CommonRefusal.NOT_PLAYING);
     if (!this.mirror) return commonRefusal(CommonRefusal.UNSPECIFIED);
     return this.mirror.refusalOf(slot, create(GameCommandSchema, command));
@@ -204,6 +209,7 @@ export class MatchController {
       if (frame.tick > expected) throw new Error(`missed frames ${expected}..${frame.tick}`);
       this.mirror.applyFrame(frame);
       this.noteDrops([frame]);
+      this.source.holdNextFrame?.(this.mirror.settleMs);
     } catch (error) {
       this.resyncsSinceVerifiedFrame += 1;
       if (this.resyncsSinceVerifiedFrame > MAX_RESYNCS) {

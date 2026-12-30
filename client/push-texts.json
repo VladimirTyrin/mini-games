@@ -31,6 +31,10 @@
     "en": "Sudoku: tap to join.",
     "ru": "Судоку: нажми, чтобы присоединиться."
   },
+  "push_invite_body_yatzy": {
+    "en": "Yatzy: tap to join.",
+    "ru": "Яцзы: нажми, чтобы присоединиться."
+  },
   "push_invite_accepted_elsewhere": {
     "en": "You joined %1$s's game on another device.",
     "ru": "%1$s: приглашение принято на другом устройстве."

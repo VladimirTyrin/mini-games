@@ -67,6 +67,10 @@ impl<G: WireGame> DynAuthority for AuthorityAdapter<G> {
         self.authority.game().has_left_play(slot)
     }
 
+    fn settle_ms(&self) -> u32 {
+        self.authority.game().settle_ms()
+    }
+
     fn seat_secret(&self, slot: Slot) -> Option<proto::GameSeatSecret> {
         self.authority
             .seat_secret(slot)

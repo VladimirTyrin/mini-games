@@ -1315,6 +1315,7 @@ dependencies = [
  "mg-sudoku",
  "mg-tictactoe",
  "mg-word-hunt",
+ "mg-yatzy",
  "pbjson",
  "pbjson-build",
  "prost",
@@ -1347,6 +1348,7 @@ dependencies = [
  "mg-sudoku",
  "mg-tictactoe",
  "mg-word-hunt",
+ "mg-yatzy",
  "serde_json",
  "thiserror",
 ]
@@ -1437,6 +1439,13 @@ dependencies = [
 
 [[package]]
 name = "mg-word-hunt"
+version = "2.1.0"
+dependencies = [
+ "mg-core",
+]
+
+[[package]]
+name = "mg-yatzy"
 version = "2.1.0"
 dependencies = [
  "mg-core",

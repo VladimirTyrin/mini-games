@@ -23,6 +23,10 @@ impl DynMirror for RegistryMirror {
         self.0.clock()
     }
 
+    fn settle_ms(&self) -> u32 {
+        self.0.settle_ms()
+    }
+
     fn apply_frame(&mut self, frame: &proto::TickFrame) -> Result<(), ApplyError> {
         self.0.apply_frame(frame)
     }

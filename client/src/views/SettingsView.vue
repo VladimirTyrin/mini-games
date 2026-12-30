@@ -9,7 +9,7 @@ import Avatar from "@/components/Avatar.vue";
 import SignInPanel from "@/components/SignInPanel.vue";
 import TestNotifications from "@/components/TestNotifications.vue";
 import UpdateBanner from "@/components/UpdateBanner.vue";
-import { LOCALES, type Locale, locale, setLocale, t } from "@/i18n";
+import { LANGUAGE_NAMES, LOCALES, type Locale, locale, setLocale, t } from "@/i18n";
 import { normalizeServerUrl } from "@/platform/server-url";
 import { nativeShellBuild } from "@/platform/web-bundle";
 import { useAppUpdateStore } from "@/stores/app-update";
@@ -25,7 +25,6 @@ const appUpdate = useAppUpdateStore();
 const toasts = useToastStore();
 const serverInput = ref(prefs.serverUrl);
 /** Each language named in itself, so a player who cannot read the current one still finds theirs. */
-const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", ru: "Русский" };
 const onTouchDevice = prefersTouch();
 const choosingLanguage = ref(false);
 const editingServer = ref(false);

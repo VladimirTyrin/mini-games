@@ -7,6 +7,7 @@ import { SnakeRefusal } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeRefusal } from "@/proto/minigames/v2/tictactoe_pb";
 import { WordHuntRefusal } from "@/proto/minigames/v2/word_hunt_pb";
 import { SudokuRefusal } from "@/proto/minigames/v2/sudoku_pb";
+import { YatzyRefusal } from "@/proto/minigames/v2/yatzy_pb";
 // xtask:imports
 
 import type { Messages } from "../messages";
@@ -83,6 +84,15 @@ export const refusals: Messages["refusals"] = {
     [SudokuRefusal.CELL_FILLED]: "Заметки ставятся только в пустые клетки",
     [SudokuRefusal.NOTHING_TO_ERASE]: "Клетка и так пуста",
     [SudokuRefusal.NOTHING_TO_UNDO]: "Отменять нечего",
+  },
+  yatzy: {
+    [YatzyRefusal.UNSPECIFIED]: "Так нельзя",
+    [YatzyRefusal.CATEGORY_TAKEN]: "Строка уже занята, выбери свободную",
+    [YatzyRefusal.IMPOSSIBLE_POINTS]: "Столько очков в этой строке не бывает",
+    [YatzyRefusal.NO_THROWS_LEFT]: "Броски кончились, запиши строку",
+    [YatzyRefusal.NO_DICE_YET]: "Кубиков ещё нет",
+    [YatzyRefusal.NOTHING_TO_UNDO]: "Отменять нечего",
+    [YatzyRefusal.NOT_YOUR_ENTRY]: "Отменить можно только последнюю запись, и только свою",
   },
   // xtask:refusals
   settingRules: {

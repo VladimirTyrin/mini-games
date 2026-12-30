@@ -32,6 +32,8 @@ export const match = {
     gameOver: "Game over",
     youWin: "You win!",
     youLose: "You lose",
+    /** People sharing one device: "you" could be any of them. */
+    namedWinners: (names: string, count: number) => (count === 1 ? `${names} wins` : `${names} win`),
     draw: "Draw",
     victory: "Victory!",
     show: "show result",
@@ -97,6 +99,9 @@ export const match = {
     opponent: (number: number) => `Opponent ${number}`,
     remove: (name: string) => `Remove ${name}`,
     add: "Add opponent",
+    addBot: "Add bot",
+    addPerson: "Add a player on this device",
+    nameOf: (number: number) => `Name of player ${number}`,
     watching: "Watching:",
   },
   form: {

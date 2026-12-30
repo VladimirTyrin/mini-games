@@ -40,6 +40,24 @@ describe("useGameKeys", () => {
     expect(board.keys).toEqual(["ArrowLeft"]);
   });
 
+  it("leaves the game alone while a dialog is open over it", () => {
+    const board = mountBoard();
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.append(dialog);
+    unmount = () => {
+      dialog.remove();
+      board.unmount();
+    };
+
+    press(document.body, " ");
+    expect(board.keys).toEqual([]);
+
+    dialog.remove();
+    press(document.body, " ");
+    expect(board.keys).toEqual([" "]);
+  });
+
   it("ignores keys typed into an input", () => {
     const board = mountBoard();
     unmount = board.unmount;

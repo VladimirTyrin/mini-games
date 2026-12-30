@@ -52,10 +52,11 @@ function chipClass(selected: boolean): string {
           :aria-label="option.detail ? `${option.label}, ${option.detail}` : option.label"
           class="flex min-h-12 min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-1 leading-tight"
           :class="chipClass(!showsCustom && model === option.key)"
+          :data-testid="`chip-${option.key}`"
           @click="pick(option.key)"
         >
           <!-- A notch smaller below 360 px, so four chips keep their labels on a 320 px phone. -->
-          <span class="max-w-full truncate text-sm font-semibold max-[359px]:text-xs">{{
+          <span class="max-w-full text-center text-sm font-semibold max-[359px]:text-xs">{{
             option.label
           }}</span>
           <span v-if="option.detail" class="max-w-full truncate text-[11px] text-gray-400">

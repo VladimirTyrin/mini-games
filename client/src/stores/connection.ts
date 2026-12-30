@@ -46,7 +46,9 @@ export const useConnectionStore = defineStore("connection", () => {
   const serverError = ref<string | null>(null);
   const isSignedIn = computed(() => state.value === "signed-in" && identity.value !== null);
   /** The name local games seat the player under: the account's when signed in, as on the cards. */
-  const playerName = computed(() => identity.value?.displayName || prefs.guestName || t.common.youName);
+  /** What the player is called; empty when they gave no name. */
+  const givenName = computed(() => identity.value?.displayName || prefs.guestName);
+  const playerName = computed(() => givenName.value || t.common.youName);
 
   async function loadServerInfo(): Promise<void> {
     serverError.value = null;
@@ -182,6 +184,7 @@ export const useConnectionStore = defineStore("connection", () => {
     serverInfo,
     serverError,
     isSignedIn,
+    givenName,
     playerName,
     loadServerInfo,
     resumeStoredSession,

@@ -23,11 +23,15 @@ export class OnlineMatchSource implements MatchSource {
   /** The server said the match is over: a later "match not found" adds nothing. */
   private hasEnded = false;
 
+  readonly seatsHere: readonly number[];
+
   constructor(
     private session: Session,
     readonly header: MatchHeader,
     readonly mySlot: number | null,
-  ) {}
+  ) {
+    this.seatsHere = mySlot === null ? [] : [mySlot];
+  }
 
   private get matchId(): string {
     return this.header.matchId;

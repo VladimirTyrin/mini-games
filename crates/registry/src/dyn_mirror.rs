@@ -11,6 +11,8 @@ use crate::submit_error::SubmitError;
 pub trait DynMirror: Send + std::fmt::Debug {
     fn kind(&self) -> GameKind;
     fn clock(&self) -> Clock;
+    /// See [`mg_core::Game::settle_ms`].
+    fn settle_ms(&self) -> u32;
     fn apply_frame(&mut self, frame: &proto::TickFrame) -> Result<(), ApplyError>;
     /// Applies ticks `next_tick..stop` (capped at the log end), filling omitted frames without
     /// allocating them; a replay steps through one log with a growing `stop`.

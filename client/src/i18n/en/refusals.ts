@@ -7,6 +7,7 @@ import { SnakeRefusal } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeRefusal } from "@/proto/minigames/v2/tictactoe_pb";
 import { WordHuntRefusal } from "@/proto/minigames/v2/word_hunt_pb";
 import { SudokuRefusal } from "@/proto/minigames/v2/sudoku_pb";
+import { YatzyRefusal } from "@/proto/minigames/v2/yatzy_pb";
 // xtask:imports
 
 /**
@@ -85,6 +86,15 @@ export const refusals = {
     [SudokuRefusal.NOTHING_TO_ERASE]: "The cell is empty already",
     [SudokuRefusal.NOTHING_TO_UNDO]: "Nothing to undo",
   } satisfies Record<SudokuRefusal, string>,
+  yatzy: {
+    [YatzyRefusal.UNSPECIFIED]: "That is not allowed",
+    [YatzyRefusal.CATEGORY_TAKEN]: "Taken already: pick a free line",
+    [YatzyRefusal.IMPOSSIBLE_POINTS]: "This line cannot give that many points",
+    [YatzyRefusal.NO_THROWS_LEFT]: "No throws left: write a line",
+    [YatzyRefusal.NO_DICE_YET]: "No dice yet",
+    [YatzyRefusal.NOTHING_TO_UNDO]: "Nothing to undo",
+    [YatzyRefusal.NOT_YOUR_ENTRY]: "Only the last line can be undone, by the player who wrote it",
+  } satisfies Record<YatzyRefusal, string>,
   // xtask:refusals
   settingRules: {
     [SettingRule.UNSPECIFIED]: "This value cannot be used",

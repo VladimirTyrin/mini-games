@@ -45,4 +45,26 @@ describe("OpponentsCard", () => {
     expect(wrapper.props("watching")).toBe(false);
     expect(wrapper.text()).toContain("3 / 4 players");
   });
+
+  it("seats people by name on a shared device, up to the game's limit", async () => {
+    const wrapper = mount(OpponentsCard, {
+      props: {
+        modelValue: [bot],
+        people: ["Ann"],
+        plugin: { ...plugin, sharesDevice: true } as GamePlugin,
+        available: [bot],
+        minPlayers: 1,
+        maxPlayers: 4,
+        "onUpdate:people": (people: string[]) => wrapper.setProps({ people }),
+      },
+    });
+    expect(wrapper.text()).toContain("3 / 4 players");
+
+    await wrapper.find('[data-testid="add-person"]').trigger("click");
+    await flushPromises();
+    await wrapper.findAll('[data-testid="person-name"]')[1]?.setValue("Bob");
+
+    expect(wrapper.props("people")).toEqual(["Ann", "Bob"]);
+    expect(wrapper.find('[data-testid="add-person"]').exists()).toBe(false);
+  });
 });

@@ -48,3 +48,12 @@ seated player disconnects (a turn-based one only on that player's turn; see
 - Who may resume: only the player who paused, anyone after a while, or by vote.
 - What happens when the pause runs out: resume with a countdown, or drop the player.
 - Whether spectators see it and whether it counts against the disconnect budget.
+
+## Commands that go round in circles
+
+**Now.** A turn-based match keeps every frame, for catch-ups and the replay. Some commands never
+use the game up: undo and write again, entering other dice (Yatzy), toggling a note (Sudoku). Only
+the message rate limits how long such a log can grow in an online match.
+
+**Wanted.** A cap on the frames of one match, generous enough for any honest game, after which the
+server ends it.

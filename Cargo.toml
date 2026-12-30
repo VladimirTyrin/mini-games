@@ -70,6 +70,7 @@ mg-word-hunt = { path = "crates/games/word-hunt" }
 mg-checkers = { path = "crates/games/checkers" }
 mg-sea-battle = { path = "crates/games/sea-battle" }
 mg-sudoku = { path = "crates/games/sudoku" }
+mg-yatzy = { path = "crates/games/yatzy" }
 # xtask:game-crates
 mg-amoebae = { path = "crates/worlds/amoebae" }
 

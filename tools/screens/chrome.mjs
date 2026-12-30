@@ -207,7 +207,7 @@ async function visitOnce(chrome, url, { scenario, size, lang }, inspect) {
   }
 }
 
-const HELP_GAMES = ["snake", "tictactoe", "stack_attack", "puzzle2048", "numbers_match", "word_hunt", "checkers", "sea_battle"];
+const HELP_GAMES = ["snake", "tictactoe", "stack_attack", "puzzle2048", "numbers_match", "word_hunt", "checkers", "sea_battle", "sudoku", "yatzy"];
 
 /** Runs `work` over `items`, `parallel` at a time, in order of the results. */
 export async function inParallel(items, parallel, work) {

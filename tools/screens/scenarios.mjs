@@ -29,6 +29,12 @@ const signInAsGuest = [
   click("play-as-guest"),
 ];
 
+/** Yatzy's modes, by their value in `YatzyDiceMode`. */
+const YATZY_WRITE_POINTS = 1;
+const YATZY_ENTER_DICE = 2;
+const YATZY_THROW_HERE = 3;
+const yatzyMode = (mode) => `${click(`chip-${mode}`)}; ${wait(200)}`;
+
 /** What a player does to get into each game's match. */
 const GAME_STARTS = {
   snake: [
@@ -71,7 +77,37 @@ const GAME_STARTS = {
     `{ const open = [...document.querySelectorAll('[data-testid^="sudoku-cell-"]')].filter((cell) => cell.textContent.trim() === ""); const press = (id) => document.querySelector(\`[data-testid="\${id}"]\`)?.click(); open[0]?.click(); press("sudoku-digit-4"); ${wait(200)}; open[1]?.click(); press("sudoku-notes"); for (const digit of [1, 2, 7]) { press(\`sudoku-digit-\${digit}\`); ${wait(100)}; } press("sudoku-notes"); open[2]?.click(); }`,
     wait(400),
   ],
+  // Dice in the app, a person and two bots: thrown, some kept, a line picked to be written.
+  yatzy: [
+    yatzyMode(YATZY_THROW_HERE),
+    wait(200),
+    click("add-person"),
+    wait(150),
+    click("add-opponent"),
+    wait(150),
+    click("add-opponent"),
+    wait(150),
+    play,
+    click("yatzy-throw"),
+    wait(1400),
+    click("yatzy-die-1"),
+    click("yatzy-die-3"),
+    wait(100),
+    `document.querySelector('[data-testid="yatzy-line-15"]')?.click()`,
+    wait(400),
+  ],
 };
+
+/** Another person on this device, named as typed on the setup screen. */
+const addPerson = (name) =>
+  `${click("add-person")}; ${wait(150)}; { const field = [...document.querySelectorAll('[data-testid="person-name"]')].at(-1); if (field) { field.value = "${name}"; field.dispatchEvent(new Event("input")); } } ${wait(100)}`;
+const threeMorePeople = ["Юля", "Вова", "Alexandra"].map(addPerson);
+/**
+ * Every line of the sheet written, `turns` of them, each with the last of its possible points.
+ * Slow enough not to be taken for double presses (`DOUBLE_PRESS_MS` in YatzyBoard.vue).
+ */
+const writeYatzyLines = (turns) =>
+  `for (let turn = 0; turn < ${turns}; turn++) { document.querySelector('[data-testid^="yatzy-line-"]')?.click(); ${wait(60)}; [...document.querySelectorAll('[data-testid^="yatzy-points-"]')].at(-1)?.click(); ${wait(60)}; ${click("yatzy-write")}; ${wait(420)}; }`;
 
 const GAMES = Object.keys(GAME_STARTS);
 
@@ -221,6 +257,49 @@ export const SCENARIOS = [
     inGame: true,
     steps: [play, click("fleet-random"), wait(400)],
     reached: present('[data-testid="fleet-ready"]'),
+  },
+  {
+    id: "setup-yatzy-people",
+    route: "/play/yatzy",
+    steps: [wait(800), ...threeMorePeople],
+    reached: present('[data-testid="person-name"]'),
+  },
+  {
+    // Points written by hand, four people on one device, the points of a line open.
+    id: "yatzy-points",
+    route: "/play/yatzy",
+    inGame: true,
+    steps: [
+      ...threeMorePeople,
+      play,
+      writeYatzyLines(21),
+      click("yatzy-line-15"),
+      wait(400),
+    ],
+    reached: present('[data-testid="yatzy-points"]'),
+  },
+  {
+    // Real dice entered: what each line gives.
+    id: "yatzy-dice",
+    route: "/play/yatzy",
+    inGame: true,
+    steps: [
+      yatzyMode(YATZY_ENTER_DICE),
+      addPerson("Юля"),
+      play,
+      ...[3, 3, 3, 5, 5].map(
+        (face) => `${click(`yatzy-face-${face}`)}; ${wait(60)}`,
+      ),
+      wait(500),
+    ],
+    reached: present('[data-testid="yatzy-line-11"]'),
+  },
+  {
+    id: "yatzy-result",
+    route: "/play/yatzy",
+    inGame: true,
+    steps: [addPerson("Юля"), play, writeYatzyLines(30), wait(1500)],
+    reached: present('[data-testid="match-result"]'),
   },
   ...GAMES.map((game) => ({
     id: `help-${game}`,

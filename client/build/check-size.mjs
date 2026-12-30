@@ -18,8 +18,10 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
 // How to play twice, the refusal schemas. Both languages ship on purpose: the app (and its APK)
 // must work alone, offline, in either (docs/localization.md). Amoebae, the online world (its
 // snapshot and world schemas, the canvas renderer, the world screen and its texts), past 270, the
-// ninth game (Sudoku: grid, digit pad, stats, schemas, texts in both languages) past 285.
-const budgetsKiB = { js: 295, wasm: 280, css: 30 };
+// ninth game (Sudoku: grid, digit pad, stats, schemas, texts in both languages) past 285,
+// the tenth (Yatzy: table, three ways to play, tumbling dice, several people on one device) past 300.
+// These grow only with a feature worth it: a new game is one, bloat is not.
+const budgetsKiB = { js: 315, wasm: 305, css: 30 };
 const totals = { js: 0, wasm: 0, css: 0 };
 const assetName = /[\w.-]+\.(?:js|wasm|css)\b/g;
 

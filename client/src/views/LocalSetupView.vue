@@ -35,7 +35,9 @@ const lineup = restoreLineup(prefs.lastLineup(props.gameId), {
   minPlayers: info?.minPlayers ?? 1,
   maxPlayers: info?.maxPlayers ?? 1,
 });
-const bots = ref<BotKind[]>([...lineup.bots]);
+const pickedBots = ref<BotKind[]>([...lineup.bots]);
+/** The others who play on this device, by name. */
+const people = ref<string[]>([...lineup.people]);
 const problem = ref<SettingsProblem | null>(null);
 const helpOpen = ref(false);
 
@@ -45,13 +47,34 @@ watch(settings, (picked) => {
   if (plugin && picked) prefs.rememberSettings(props.gameId, picked);
 });
 
-/** Watching: no seat for the person here, the bots play alone. */
-const watching = ref(lineup.watching);
-watch([bots, watching], ([pickedBots, pickedWatching]) => {
-  prefs.rememberLineup(props.gameId, { watching: pickedWatching, bots: pickedBots });
+const prefersWatching = ref(lineup.watching);
+watch([pickedBots, prefersWatching, people], () => {
+  prefs.rememberLineup(props.gameId, {
+    watching: prefersWatching.value,
+    people: people.value,
+    bots: pickedBots.value,
+  });
+});
+/** With settings no bot can play (Yatzy's real dice) the picked ones wait until they can again. */
+const usableBots = computed(() =>
+  settings.value && plugin?.takesBots?.(settings.value) === false ? [] : availableBots,
+);
+/** Watching: no seat for the people here, the bots play alone. */
+const watching = computed({
+  get: () => prefersWatching.value && usableBots.value.length > 0,
+  set: (picked) => (prefersWatching.value = picked),
+});
+const bots = computed({
+  get: () => {
+    const taken = watching.value ? 0 : 1 + people.value.length;
+    return usableBots.value.length > 0 ? pickedBots.value.slice(0, (info?.maxPlayers ?? 1) - taken) : [];
+  },
+  set: (picked) => (pickedBots.value = picked),
 });
 const seats = computed<LocalSeat[]>(() => [
-  ...(watching.value ? [] : [{ bot: null }]),
+  ...(watching.value ? [] : [connection.givenName, ...people.value.map((name) => name.trim())]).map(
+    (name) => ({ bot: null, name }),
+  ),
   ...bots.value.map((bot) => ({ bot })),
 ]);
 const seatCountOk = computed(() => !!info && seats.value.length >= info.minPlayers);
@@ -59,7 +82,7 @@ const seatCountOk = computed(() => !!info && seats.value.length >= info.minPlaye
 function start(): void {
   if (!plugin || !settings.value) return;
   prefs.rememberSettings(props.gameId, settings.value);
-  match.startLocal(settings.value, seats.value, connection.playerName);
+  match.startLocal(settings.value, seats.value);
 }
 </script>
 
@@ -101,11 +124,12 @@ function start(): void {
       />
     </section>
     <OpponentsCard
-      v-if="availableBots.length"
+      v-if="availableBots.length || plugin.sharesDevice"
       v-model="bots"
+      v-model:people="people"
       v-model:watching="watching"
       :plugin="plugin"
-      :available="availableBots"
+      :available="usableBots"
       :min-players="info.minPlayers"
       :max-players="info.maxPlayers"
     />

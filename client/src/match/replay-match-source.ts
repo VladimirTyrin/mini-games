@@ -22,6 +22,7 @@ const TURN_BASED_STEP_MS = 700;
 export class ReplayMatchSource implements MatchSource {
   readonly kind = "replay";
   readonly mySlot = null;
+  readonly seatsHere = [];
   readonly header: MatchHeader;
   private readonly events = new Emitter<MatchSourceEvents>();
   private readonly file: ReplayFile;
@@ -33,6 +34,8 @@ export class ReplayMatchSource implements MatchSource {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private playing = false;
   private speedPercent = 100;
+  /** How long the frame shown last plays out, at any speed: its animation does not hurry. */
+  private heldMs = 0;
   private readonly progressHandlers = new Set<() => void>();
   /** The game's own tick; 0 for turn-based games. */
   readonly gameTickMs: number;
@@ -145,6 +148,7 @@ export class ReplayMatchSource implements MatchSource {
     const logged = this.file.frames.filter((frame) => frame.tick < target);
     this.position = target;
     this.nextLogged = logged.length;
+    this.heldMs = 0;
     this.events.emit(
       "catchUp",
       create(MatchCatchUpSchema, { header: this.header, frames: logged, nextTick: target }),
@@ -164,6 +168,10 @@ export class ReplayMatchSource implements MatchSource {
     this.seek(this.current);
   }
 
+  holdNextFrame(ms: number): void {
+    this.heldMs = ms;
+  }
+
   voteDrop(): Promise<void> {
     return Promise.resolve();
   }
@@ -179,10 +187,16 @@ export class ReplayMatchSource implements MatchSource {
 
   private schedule(): void {
     if (!this.playing) return;
-    this.timer = setTimeout(() => {
-      this.emitNext();
-      this.schedule();
-    }, this.frameMs);
+    // Restarting while it plays must not leave a second run of timers behind.
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(
+      () => {
+        this.heldMs = 0;
+        this.emitNext();
+        this.schedule();
+      },
+      Math.max(this.frameMs, this.heldMs / this.playbackRate),
+    );
   }
 
   private frameAt(tick: bigint): TickFrame {

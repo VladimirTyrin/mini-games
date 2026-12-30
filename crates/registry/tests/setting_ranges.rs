@@ -49,14 +49,14 @@ fn published_ranges_are_the_ones_validation_enforces() {
     for &kind in GameKind::ALL {
         let defaults = default_settings(kind);
         let ranges = setting_ranges(&defaults).unwrap();
-        // Checkers (only who plays white) and Sudoku (level and checking) have no numeric
-        // setting and Sea Battle no setting at all; every other game has some, and must publish
+        // Checkers (only who plays white), Sudoku (level and checking) and Yatzy (where the
+        // dice are) have no numeric setting and Sea Battle no setting at all; every other game has some, and must publish
         // them.
         assert!(
             !ranges.is_empty()
                 || matches!(
                     kind,
-                    GameKind::Checkers | GameKind::SeaBattle | GameKind::Sudoku
+                    GameKind::Checkers | GameKind::SeaBattle | GameKind::Sudoku | GameKind::Yatzy
                 ),
             "{kind:?} publishes no ranges"
         );
