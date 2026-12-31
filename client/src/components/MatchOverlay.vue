@@ -143,7 +143,11 @@ const showsMatchScores = computed(() => {
   return gameCatalog().find((game) => game.id === gameId)?.scores !== "winFlag";
 });
 
-const resultPlace = useChosenResultPlace();
+const { element: resultPlace, isCompact, isTaken } = useChosenResultPlace();
+watch([ended, resultPlace], () => (isTaken.value = ended.value && resultPlace.value !== null), {
+  immediate: true,
+});
+onBeforeUnmount(() => (isTaken.value = false));
 const resultFolded = ref(false);
 watch(
   () => props.controller,
@@ -173,7 +177,8 @@ async function voteDrop(slot: number): Promise<void> {
       </button>
       <div
         v-else
-        class="pointer-events-auto w-full max-w-md space-y-3 rounded-2xl bg-panel/95 p-4 shadow-xl ring-1 ring-white/10 backdrop-blur"
+        class="pointer-events-auto w-full max-w-md rounded-2xl bg-panel/95 shadow-xl ring-1 ring-white/10 backdrop-blur"
+        :class="isCompact ? 'space-y-2 p-3' : 'space-y-3 p-4'"
       >
         <div class="flex items-start gap-3">
           <div class="min-w-0 flex-1">
@@ -192,7 +197,16 @@ async function voteDrop(slot: number): Promise<void> {
             {{ `${t.match.result.hide} ▾` }}
           </button>
         </div>
-        <ul v-if="result" class="space-y-1 text-sm">
+        <p v-if="isCompact && shownSeries" class="flex flex-wrap gap-x-3 text-sm">
+          <span class="text-gray-400">{{ t.match.result.winsColumn }}</span>
+          <span v-for="(wins, slot) in shownSeries.wins" :key="slot" class="wrap-anywhere">
+            {{ seatName(slot) }} <span class="font-mono font-semibold">{{ wins }}</span>
+          </span>
+          <span v-if="shownSeries.draws > 0" class="text-gray-400">{{
+            t.match.series.draws(shownSeries.draws)
+          }}</span>
+        </p>
+        <ul v-else-if="result && !isCompact" class="space-y-1 text-sm">
           <li v-if="shownSeries" class="flex gap-4 text-xs text-gray-400">
             <span class="flex-1" />
             <span v-if="showsMatchScores">{{ t.match.result.scoreColumn }}</span>
@@ -234,11 +248,16 @@ async function voteDrop(slot: number): Promise<void> {
           <button
             v-if="!aborted && !isReplay"
             class="min-h-11 rounded-xl bg-panel-raised px-4 py-2"
+            :class="{ 'flex-1': isCompact }"
             @click="emit('replay')"
           >
             {{ t.match.result.saveReplay }}
           </button>
-          <button class="min-h-11 rounded-xl bg-panel-raised px-4 py-2" @click="emit('leave')">
+          <button
+            class="min-h-11 rounded-xl bg-panel-raised px-4 py-2"
+            :class="{ 'flex-1': isCompact }"
+            @click="emit('leave')"
+          >
             {{ t.common.leave }}
           </button>
         </div>

@@ -1,24 +1,47 @@
-import { type InjectionKey, type Ref, inject, onBeforeUnmount, provide, shallowRef, watch } from "vue";
+import { type InjectionKey, type Ref, inject, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 
-const resultPlaceKey: InjectionKey<Ref<HTMLElement | null>> = Symbol("result-place");
+export interface ResultPlace {
+  /** The board's element for the result; `null`: docked over the bottom of the board. */
+  readonly element: Ref<HTMLElement | null>;
+  /** Little room, and the board itself shows the scores: only what it does not tell. */
+  readonly isCompact: Ref<boolean>;
+  /** The result stands in `element` now. */
+  readonly isTaken: Ref<boolean>;
+}
+
+const resultPlaceKey: InjectionKey<ResultPlace> = Symbol("result-place");
+
+const docked = (): ResultPlace => ({
+  element: shallowRef(null),
+  isCompact: ref(false),
+  isTaken: ref(false),
+});
 
 /**
  * The match screen lets a board choose where the result shows. Without a choice it docks over the
  * bottom of the board.
  */
 export function provideResultPlace(): void {
-  provide(resultPlaceKey, shallowRef(null));
+  provide(resultPlaceKey, docked());
 }
 
-/** A board's element for the result, so that it covers nothing worth seeing; `null`: docked. */
-export function useResultPlace(element: Ref<HTMLElement | null>): void {
+/**
+ * A board's element for the result, so that it covers nothing worth seeing. Returns whether the
+ * result is in it: until then (the ending is still being shown) the board keeps what it had there.
+ */
+export function useResultPlace(
+  element: Ref<HTMLElement | null>,
+  isCompact: Ref<boolean>,
+): Readonly<Ref<boolean>> {
   const place = inject(resultPlaceKey, null);
-  if (!place) return;
-  watch(element, (current) => (place.value = current), { immediate: true });
-  onBeforeUnmount(() => (place.value = null));
+  if (!place) return ref(false);
+  watch(element, (current) => (place.element.value = current), { immediate: true });
+  watch(isCompact, (current) => (place.isCompact.value = current), { immediate: true });
+  onBeforeUnmount(() => (place.element.value = null));
+  return place.isTaken;
 }
 
-/** Where the board on screen wants the result; `null`: docked over its bottom. */
-export function useChosenResultPlace(): Readonly<Ref<HTMLElement | null>> {
-  return inject(resultPlaceKey, null) ?? shallowRef(null);
+/** For the result: where the board on screen wants it. */
+export function useChosenResultPlace(): ResultPlace {
+  return inject(resultPlaceKey, null) ?? docked();
 }

@@ -35,6 +35,14 @@ describe("sheetLayout", () => {
     expect(sheetLayout(369, 680, 2).split).toBe(false);
   });
 
+  it("does not rearrange a finished table when the result takes some of its room", () => {
+    expect(sheetLayout(369, 680, 2, false).split).toBe(false);
+    expect(sheetLayout(369, 540, 2, false).split).toBe(false);
+    expect(sheetLayout(369, 680, 2, true).split).toBe(true);
+    // Unless its rows could not be read any more.
+    expect(sheetLayout(369, 300, 2, false).split).toBe(true);
+  });
+
   it("names the rows in full where there is room", () => {
     expect(sheetLayout(780, 930, 2)).toMatchObject({ labels: "full", hints: true });
     expect(sheetLayout(296, 330, 4).labels).toBe("badge");

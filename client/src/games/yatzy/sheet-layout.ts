@@ -23,6 +23,8 @@ const HALF_ROWS = 10;
 export const SPLIT_SUMMARY_ROWS = 1.5;
 /** Lower rows than this are hard to hit: the halves go side by side. */
 const COMFORTABLE_ROW_PX = 32;
+/** Enough for rows that are only read. */
+const READABLE_ROW_PX = 20;
 const MAX_ROW_PX = 58;
 const MIN_COLUMN_PX = 28;
 const MIN_NAME_PX = 62;
@@ -42,10 +44,19 @@ export const SPLIT_GAP_PX = 8;
 
 const clamp = (low: number, value: number, high: number) => Math.max(low, Math.min(high, value));
 
-/** Fits the score sheet of `seats` players into `width` × `height`, as large as it goes. */
-export function sheetLayout(width: number, height: number, seats: number): SheetLayout {
+/**
+ * Fits the score sheet of `seats` players into `width` × `height`, as large as it goes.
+ * `splitInPlay`: the game is over and the sheet only read; it keeps the arrangement it was filled
+ * in while that stays readable.
+ */
+export function sheetLayout(
+  width: number,
+  height: number,
+  seats: number,
+  splitInPlay?: boolean,
+): SheetLayout {
   const singleRow = Math.floor(height / SHEET_ROWS);
-  const split = singleRow < COMFORTABLE_ROW_PX;
+  const split = splitInPlay || singleRow < (splitInPlay === false ? READABLE_ROW_PX : COMFORTABLE_ROW_PX);
   // The total goes under both halves, for it is the sum of both.
   const splitRow = Math.floor((height - SPLIT_GAP_PX) / (HALF_ROWS + 1));
   const rowPx = clamp(18, split ? splitRow : singleRow, MAX_ROW_PX);

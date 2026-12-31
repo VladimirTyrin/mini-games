@@ -23,7 +23,7 @@ import PlayerToken from "./PlayerToken.vue";
 import PointsPicker from "./PointsPicker.vue";
 import { ROLL_SETTLED_MS } from "./roll-timing";
 import ScoreSheet from "./ScoreSheet.vue";
-import { sheetLayout, SPLIT_GAP_PX } from "./sheet-layout";
+import { type SheetLayout, sheetLayout, SPLIT_GAP_PX } from "./sheet-layout";
 import { bestAlone, lastGame, recordGame } from "./stats";
 
 const props = defineProps<{ controller: MatchController }>();
@@ -42,6 +42,8 @@ const ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] as const;
 type Arrow = (typeof ARROWS)[number];
 /** From this width the controls stand beside the table and never over it. */
 const BESIDE_FROM_PX = 600;
+/** A phone held sideways: the result beside the table has to be short. */
+const TIGHT_BELOW_PX = 480;
 /** A narrower panel shows only the zero on the button that gives a line up. */
 const GIVE_UP_NAMED_FROM_PX = 420;
 /** The width of the dice tray in dice. */
@@ -501,11 +503,16 @@ const panelWidthPx = computed(() => {
   const { width } = rootSize.value;
   return beside.value ? Math.round(Math.max(240, Math.min(560, width * 0.4))) : Math.min(width, 480);
 });
-const layout = computed(() => {
+const resultElement = ref<HTMLElement | null>(null);
+/** A phone, upright or held sideways: the result keeps to what the table does not tell. */
+const isTight = computed(() => !beside.value || rootSize.value.height < TIGHT_BELOW_PX);
+const showsResult = useResultPlace(resultElement, isTight);
+const layout = computed<SheetLayout>((before) => {
   const { width, height } = rootSize.value;
+  const splitInPlay = showsResult.value ? before?.split : undefined;
   return beside.value
-    ? sheetLayout(width - panelWidthPx.value - gapPx.value, height, players.value.length)
-    : sheetLayout(width, height - panelSize.value.height - GAP_PX, players.value.length);
+    ? sheetLayout(width - panelWidthPx.value - gapPx.value, height, players.value.length, splitInPlay)
+    : sheetLayout(width, height - panelSize.value.height - GAP_PX, players.value.length, splitInPlay);
 });
 const dieSizePx = computed(() => {
   const byHeight = beside.value ? 72 : Math.max(36, rootSize.value.height * 0.085);
@@ -514,16 +521,14 @@ const dieSizePx = computed(() => {
 const parts = computed(() =>
   layout.value.split ? (["upper", "lower", "total"] as const) : (["all"] as const),
 );
-
-const resultElement = ref<HTMLElement | null>(null);
-useResultPlace(resultElement);
 </script>
 
 <template>
   <div v-if="view" ref="root" class="relative flex min-h-0 items-center justify-center" @click="releaseFocus">
+    <!-- Out of the flow: contents higher than the board would stretch it, and it would never shrink back. -->
     <div
       v-if="rootSize.width > 0"
-      class="flex"
+      class="absolute flex"
       :class="beside ? 'flex-row items-start' : 'h-full flex-col items-center justify-between'"
       :style="{ gap: `${beside ? gapPx : GAP_PX}px` }"
     >
@@ -558,7 +563,8 @@ useResultPlace(resultElement);
         :class="beside && (writesPoints || hasEnded) ? 'overflow-y-auto' : ''"
         :style="{ width: `${panelWidthPx}px`, ...(beside ? { height: `${layout.heightPx}px` } : {}) }"
       >
-        <div class="flex min-h-10 items-center gap-2.5">
+        <!-- On a phone the result says it all, and the room is needed. -->
+        <div v-if="!isTight || !showsResult" class="flex min-h-10 items-center gap-2.5">
           <PlayerToken
             v-if="current !== null && players[current] && !playsAlone"
             :player="players[current]!"
@@ -606,7 +612,7 @@ useResultPlace(resultElement);
           </button>
         </div>
 
-        <template v-if="!writesPoints && !(hasEnded && beside)">
+        <template v-if="!writesPoints && !showsResult">
           <DiceTray
             :dice="shownDice"
             :thrown="view.thrown"
@@ -687,7 +693,7 @@ useResultPlace(resultElement);
           @write="write"
           @close="forgetPicks"
         />
-        <div v-if="beside && hasEnded" ref="resultElement" />
+        <div v-if="hasEnded" ref="resultElement" />
       </div>
     </div>
 
