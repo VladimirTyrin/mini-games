@@ -5,6 +5,8 @@ export interface SheetLayout {
   /** The upper half beside the lower one instead of above it. */
   readonly split: boolean;
   readonly rowPx: number;
+  /** Of the whole table, the total under the halves included. */
+  readonly heightPx: number;
   readonly labelPx: number;
   readonly columnPx: number;
   readonly fontPx: number;
@@ -14,9 +16,11 @@ export interface SheetLayout {
 }
 
 /** Names, 15 categories, the upper sum, the bonus and the total. */
-export const SHEET_ROWS = 19;
-/** Of each half: names, six and three more lines on the left, nine on the right. */
-export const SPLIT_SHEET_ROWS = 10;
+const SHEET_ROWS = 19;
+/** Of each half: names and nine lines on the right, as high on the left. */
+const HALF_ROWS = 10;
+/** The upper half has a row less to show: its sum and bonus take three between them. */
+export const SPLIT_SUMMARY_ROWS = 1.5;
 /** Lower rows than this are hard to hit: the halves go side by side. */
 const COMFORTABLE_ROW_PX = 32;
 const MAX_ROW_PX = 58;
@@ -42,7 +46,10 @@ const clamp = (low: number, value: number, high: number) => Math.max(low, Math.m
 export function sheetLayout(width: number, height: number, seats: number): SheetLayout {
   const singleRow = Math.floor(height / SHEET_ROWS);
   const split = singleRow < COMFORTABLE_ROW_PX;
-  const rowPx = clamp(18, split ? Math.floor(height / SPLIT_SHEET_ROWS) : singleRow, MAX_ROW_PX);
+  // The total goes under both halves, for it is the sum of both.
+  const splitRow = Math.floor((height - SPLIT_GAP_PX) / (HALF_ROWS + 1));
+  const rowPx = clamp(18, split ? splitRow : singleRow, MAX_ROW_PX);
+  const heightPx = split ? rowPx * (HALF_ROWS + 1) + SPLIT_GAP_PX : rowPx * SHEET_ROWS;
   const room = Math.floor(split ? (width - SPLIT_GAP_PX) / 2 : width);
   // Full names in as large a type as the rows and the width take.
   const widestFont = (room - FULL_PADDING_PX) / (FULL_LABEL_EM + seats * COLUMN_EM);
@@ -53,13 +60,14 @@ export function sheetLayout(width: number, height: number, seats: number): Sheet
     const hints = !split && room - seats * fontPx * COLUMN_EM >= fullPx + hintPx;
     const labelPx = hints ? fullPx + hintPx : fullPx;
     const columnPx = Math.floor(Math.min((room - labelPx) / seats, fontPx * 8));
-    return { split, rowPx, labelPx, columnPx, fontPx, labels: "full", hints };
+    return { split, rowPx, heightPx, labelPx, columnPx, fontPx, labels: "full", hints };
   }
   const withNames = room - seats * MIN_COLUMN_PX >= MIN_NAME_PX;
   const labelPx = withNames ? Math.floor(clamp(MIN_NAME_PX, room - seats * 44, 108)) : BADGE_ONLY_PX;
   return {
     split,
     rowPx,
+    heightPx,
     labelPx,
     columnPx: Math.floor((room - labelPx) / seats),
     fontPx: withNames ? clamp(11, Math.floor((labelPx - 8) / LONGEST_WORD_EM), 14) : BADGE_FONT_PX,

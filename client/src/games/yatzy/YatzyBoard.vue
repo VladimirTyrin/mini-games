@@ -23,7 +23,7 @@ import PlayerToken from "./PlayerToken.vue";
 import PointsPicker from "./PointsPicker.vue";
 import { ROLL_SETTLED_MS } from "./roll-timing";
 import ScoreSheet from "./ScoreSheet.vue";
-import { SHEET_ROWS, sheetLayout, SPLIT_GAP_PX, SPLIT_SHEET_ROWS } from "./sheet-layout";
+import { sheetLayout, SPLIT_GAP_PX } from "./sheet-layout";
 import { bestAlone, lastGame, recordGame } from "./stats";
 
 const props = defineProps<{ controller: MatchController }>();
@@ -507,14 +507,13 @@ const layout = computed(() => {
     ? sheetLayout(width - panelWidthPx.value - gapPx.value, height, players.value.length)
     : sheetLayout(width, height - panelSize.value.height - GAP_PX, players.value.length);
 });
-const sheetHeightPx = computed(
-  () => layout.value.rowPx * (layout.value.split ? SPLIT_SHEET_ROWS : SHEET_ROWS),
-);
 const dieSizePx = computed(() => {
   const byHeight = beside.value ? 72 : Math.max(36, rootSize.value.height * 0.085);
   return Math.floor(Math.min(panelWidthPx.value / TRAY_WIDTH_IN_DICE, byHeight));
 });
-const parts = computed(() => (layout.value.split ? (["upper", "lower"] as const) : (["all"] as const)));
+const parts = computed(() =>
+  layout.value.split ? (["upper", "lower", "total"] as const) : (["all"] as const),
+);
 
 const resultElement = ref<HTMLElement | null>(null);
 useResultPlace(resultElement);
@@ -528,10 +527,15 @@ useResultPlace(resultElement);
       :class="beside ? 'flex-row items-start' : 'h-full flex-col items-center justify-between'"
       :style="{ gap: `${beside ? gapPx : GAP_PX}px` }"
     >
-      <div class="flex shrink-0 items-start" :style="{ gap: `${SPLIT_GAP_PX}px` }" data-testid="yatzy-sheet">
+      <div
+        class="grid shrink-0 grid-cols-[auto_auto]"
+        :style="{ gap: `${SPLIT_GAP_PX}px` }"
+        data-testid="yatzy-sheet"
+      >
         <ScoreSheet
           v-for="part in parts"
           :key="part"
+          :class="part === 'total' || part === 'all' ? 'col-span-2' : ''"
           :part="part"
           :layout="layout"
           :players="players"
@@ -552,7 +556,7 @@ useResultPlace(resultElement);
         ref="panel"
         class="flex shrink-0 flex-col gap-2.5"
         :class="beside && (writesPoints || hasEnded) ? 'overflow-y-auto' : ''"
-        :style="{ width: `${panelWidthPx}px`, ...(beside ? { height: `${sheetHeightPx}px` } : {}) }"
+        :style="{ width: `${panelWidthPx}px`, ...(beside ? { height: `${layout.heightPx}px` } : {}) }"
       >
         <div class="flex min-h-10 items-center gap-2.5">
           <PlayerToken

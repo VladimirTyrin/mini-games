@@ -22,10 +22,9 @@ describe("sheetLayout", () => {
         const layout = sheetLayout(width, height, seats);
         const half = layout.labelPx + seats * layout.columnPx;
         const wide = layout.split ? half * 2 + SPLIT_GAP_PX : half;
-        const high = layout.rowPx * (layout.split ? 10 : 19);
         const where = `${width}x${height}, ${seats} players`;
         expect(wide, where).toBeLessThanOrEqual(width);
-        expect(high, where).toBeLessThanOrEqual(height);
+        expect(layout.heightPx, where).toBeLessThanOrEqual(height);
         expect(layout.columnPx, where).toBeGreaterThanOrEqual(27);
       }
     }

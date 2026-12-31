@@ -8,14 +8,14 @@ import { categoryHint, categoryName, faceOf, LOWER, LOWER_SIGNS, UPPER } from ".
 import DieFace from "./DieFace.vue";
 import type { PlayerColumn } from "./player-column";
 import PlayerToken from "./PlayerToken.vue";
-import type { SheetLayout } from "./sheet-layout";
+import { type SheetLayout, SPLIT_GAP_PX, SPLIT_SUMMARY_ROWS } from "./sheet-layout";
 
-type Part = "all" | "upper" | "lower";
+type Part = "all" | "upper" | "lower" | "total";
 type Row =
   { readonly kind: "line"; readonly category: YatzyCategory } | { readonly kind: "sum" | "bonus" | "total" };
 
 const props = defineProps<{
-  /** The whole table, or one half of a split one. */
+  /** The whole table, or a piece of a split one: a half, or the total under both. */
   part: Part;
   layout: SheetLayout;
   players: readonly PlayerColumn[];
@@ -42,11 +42,24 @@ const line = (category: YatzyCategory): Row => ({ kind: "line", category });
 const UPPER_ROWS: readonly Row[] = [...UPPER.map(line), { kind: "sum" }, { kind: "bonus" }];
 const ROWS: Record<Part, readonly Row[]> = {
   all: [...UPPER_ROWS, ...LOWER.map(line), { kind: "total" }],
-  upper: [...UPPER_ROWS, { kind: "total" }],
+  upper: UPPER_ROWS,
   lower: LOWER.map(line),
+  total: [{ kind: "total" }],
 };
 const rows = computed(() => ROWS[props.part]);
 const text = computed(() => t.games.yatzy.board);
+
+const columnsPx = computed(() => props.players.length * props.layout.columnPx);
+/** The total spans both halves, its numbers under the columns of the right one. */
+const labelPx = computed(() =>
+  props.part === "total" ? props.layout.labelPx * 2 + columnsPx.value + SPLIT_GAP_PX : props.layout.labelPx,
+);
+/** Next to the total there is always room for its name. */
+const labels = computed(() =>
+  props.part === "total" && props.layout.labels === "badge" ? "full" : props.layout.labels,
+);
+const rowPx = (row: Row) =>
+  props.layout.rowPx * (props.part === "upper" && row.kind !== "line" ? SPLIT_SUMMARY_ROWS : 1);
 
 const written = computed(() =>
   props.sheets.map((sheet) => new Map(sheet.lines.map((entry) => [entry.category, entry.points]))),
@@ -99,15 +112,15 @@ const headingFont = computed(() => Math.min(props.layout.fontPx, 16));
   <table
     class="table-fixed border-separate border-spacing-0 overflow-hidden rounded-xl bg-panel leading-none"
     :style="{
-      width: `${layout.labelPx + players.length * layout.columnPx}px`,
+      width: `${labelPx + columnsPx}px`,
       fontSize: `${layout.fontPx}px`,
     }"
   >
     <colgroup>
-      <col :style="{ width: `${layout.labelPx}px` }" />
+      <col :style="{ width: `${labelPx}px` }" />
       <col v-for="player in players" :key="player.slot" :style="{ width: `${layout.columnPx}px` }" />
     </colgroup>
-    <thead>
+    <thead v-if="part !== 'total'">
       <tr :style="{ height: `${layout.rowPx}px` }">
         <td class="border-b border-white/15 p-0" />
         <th
@@ -132,7 +145,7 @@ const headingFont = computed(() => Math.min(props.layout.fontPx, 16));
       <tr
         v-for="row in rows"
         :key="row.kind === 'line' ? row.category : row.kind"
-        :style="{ height: `${layout.rowPx}px` }"
+        :style="{ height: `${rowPx(row)}px` }"
         :class="row.kind === 'line' ? '' : 'bg-white/6 font-semibold'"
       >
         <th
@@ -142,11 +155,9 @@ const headingFont = computed(() => Math.min(props.layout.fontPx, 16));
         >
           <span
             class="flex items-center gap-[0.55em]"
-            :class="
-              layout.labels === 'badge' ? 'justify-center' : layout.labels === 'full' ? 'pl-2.5' : 'pl-1.5'
-            "
+            :class="labels === 'badge' ? 'justify-center' : labels === 'full' ? 'pl-2.5' : 'pl-1.5'"
           >
-            <template v-if="layout.labels !== 'name'">
+            <template v-if="labels !== 'name'">
               <DieFace v-if="face(row) !== null" :face="face(row)" class="size-[1.55em] shrink-0" />
               <span
                 v-else
@@ -158,13 +169,13 @@ const headingFont = computed(() => Math.min(props.layout.fontPx, 16));
             <span
               class="min-w-0"
               :class="
-                layout.labels === 'badge'
+                labels === 'badge'
                   ? 'sr-only'
-                  : layout.labels === 'full'
+                  : labels === 'full'
                     ? 'flex-1 whitespace-nowrap'
                     : 'leading-[1.1]'
               "
-              :style="layout.labels === 'name' ? { fontSize: `${nameFont}px` } : undefined"
+              :style="labels === 'name' ? { fontSize: `${nameFont}px` } : undefined"
               >{{ rowName(row) }}</span
             >
             <span

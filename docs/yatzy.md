@@ -73,7 +73,7 @@ player has a device of their own, in all three modes.
 - The whole table is always on screen. From 600 px of width the dice, the points and the result
   stand beside it and never over it; on a phone the points of a line and the result come up over
   its lower part. Where 19 rows would be too low to tap, the lower half of the table goes beside
-  the upper one (`sheet-layout.ts`).
+  the upper one, and the total under both (`sheet-layout.ts`).
 - Dice are cubes drawn with CSS transforms (`DieCube.vue`). A throw tumbles them for about a
   second, one landing after another; what they give shows once they lie. A lying die shows only the face
   that counts. With reduced motion they
