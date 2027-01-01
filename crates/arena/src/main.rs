@@ -5,23 +5,29 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use mg_arena::{
-    ArenaBot, ArenaConfig, ArenaError, ArenaReport, game_by_id, run_arena, settings_from_json,
+    ArenaBot, ArenaConfig, ArenaError, ArenaReport, GameHistory, game_by_id, run_arena,
+    settings_from_json, write_html_report,
 };
 use mg_core::Tick;
 
-/// Plays built-in bots against each other locally and prints per-seat results.
+/// Plays built-in bots against each other locally and prints their results.
 #[derive(Debug, Parser)]
 #[command(name = "mg-arena", version)]
 struct Cli {
     /// Game id: snake, tictactoe, ...
     #[arg(long)]
     game: String,
-    /// One bot per seat in slot order, e.g. `minimax,random`.
+    /// One bot per seat, e.g. `minimax,random`; they change seats from game to game. A bot with
+    /// a network can play with another one from a file: `zero@net.bin`.
     #[arg(long, value_delimiter = ',', required = true)]
     bots: Vec<String>,
     #[arg(long, default_value_t = 100)]
     games: u32,
-    /// Base seed; every game derives its own seed from it.
+    /// Moves the `random` bot makes for every seat first, so that deterministic bots do not
+    /// repeat one game. Bots play the same openings from every seat.
+    #[arg(long, default_value_t = 0)]
+    opening_moves: u32,
+    /// Base seed; every round of games (each bot once in every seat) derives its own seed from it.
     #[arg(long, default_value_t = 1)]
     seed: u64,
     /// Worker threads (default: available cores). Results do not depend on it.
@@ -38,6 +44,9 @@ struct Cli {
     /// Directory for replays (`.mgreplay`) of the games the first bot lost.
     #[arg(long)]
     replays: Option<PathBuf>,
+    /// HTML page with the results and the games (TicTacToe: move by move on the board).
+    #[arg(long)]
+    report: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -68,13 +77,23 @@ fn run(cli: Cli) -> Result<ArenaReport, ArenaError> {
     let threads = cli
         .threads
         .unwrap_or_else(|| std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN));
-    run_arena(&ArenaConfig {
+    let config = ArenaConfig {
         settings,
         bots,
         games: cli.games,
         seed: cli.seed,
+        opening_moves: cli.opening_moves,
         threads,
         max_ticks: Tick::new(cli.max_ticks),
         replays: cli.replays,
-    })
+        history: match cli.report {
+            Some(_) => GameHistory::Keep,
+            None => GameHistory::Discard,
+        },
+    };
+    let report = run_arena(&config)?;
+    if let Some(path) = &cli.report {
+        write_html_report(path, &config, &report)?;
+    }
+    Ok(report)
 }

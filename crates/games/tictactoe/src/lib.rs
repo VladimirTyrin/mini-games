@@ -1,5 +1,5 @@
 //! TicTacToe / gomoku: two seats place X and O on a W×H board; `win_count` in a row (any of the
-//! four directions) wins, a full board is a draw. Ships a random and a minimax bot.
+//! four directions) wins, a full board is a draw. Its bots are in `bots`; see `docs/bots.md`.
 
 #![cfg_attr(
     not(test),
@@ -21,7 +21,11 @@ mod rules;
 mod settings;
 mod view;
 
-pub use bots::{BotKind, MINIMAX_BOT_BUDGET, MinimaxBot, RANDOM_BOT_BUDGET, RandomBot};
+pub use bots::{
+    BotKind, ForcedPlay, IntuitionBot, LineBot, LineWeights, MINIMAX_BOT_BUDGET, MinimaxBot,
+    RANDOM_BOT_BUDGET, RandomBot, STRONG_BOT_BUDGET, StrongBot, TacticalBoard, WrongNetSize,
+    WrongWeightCount, load_intuition_net,
+};
 pub use game::TicTacToe;
 pub use io::{Command, WorldEvent};
 pub use model::{Mark, Point};

@@ -2,7 +2,8 @@
 // Runs the match authority (rules, bots, randomness) off the main thread so a minimax search
 // never janks rendering.
 
-import init, { LocalHost } from "@/wasm/pkg/mg_wasm";
+import init, { LocalHost, loadIntuitionNet } from "@/wasm/pkg/mg_wasm";
+import intuitionNetUrl from "@/wasm/pkg/intuition.bin?url";
 import wasmUrl from "@/wasm/pkg/mg_wasm_bg.wasm?url";
 
 import { toBinary } from "@bufbuild/protobuf";
@@ -99,10 +100,31 @@ function stopTicker(): void {
   ticker = null;
 }
 
+/**
+ * The address has the hash of the contents in it, so the browser and the service worker keep the
+ * file for good, and fetch another only when the network itself changed.
+ */
+async function fetchIntuitionNet(): Promise<Uint8Array> {
+  const response = await fetch(intuitionNetUrl);
+  if (!response.ok) throw new Error(`${intuitionNetUrl}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 async function handle(message: ToWorker): Promise<void> {
   switch (message.type) {
     case "start": {
-      await init({ module_or_path: wasmUrl });
+      const core = init({ module_or_path: wasmUrl });
+      if (message.needsIntuitionNet) {
+        try {
+          const net = await fetchIntuitionNet();
+          await core;
+          loadIntuitionNet(net);
+        } catch (error) {
+          post({ type: "botDownloadFailed", message: describe(error) });
+          break;
+        }
+      }
+      await core;
       host = new LocalHost(message.header, message.seedHigh, message.seedLow);
       watchedSeats = message.watchedSeats;
       sentSpectatorSecrets = [];

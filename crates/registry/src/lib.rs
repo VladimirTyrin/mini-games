@@ -15,6 +15,7 @@
 
 mod apply_error;
 mod authority_adapter;
+mod bot_opening;
 mod create_error;
 mod dyn_authority;
 mod dyn_bot_decision;
@@ -34,6 +35,8 @@ mod submit_error;
 mod typed_bot_turn;
 
 pub use apply_error::ApplyError;
+pub use authority_adapter::erase_authority;
+pub use bot_opening::BotOpening;
 pub use create_error::CreateError;
 pub use dyn_authority::DynAuthority;
 pub use dyn_bot_decision::DynBotDecision;
@@ -64,27 +67,47 @@ macro_rules! authority_for {
 }
 
 macro_rules! bot_kinds_for {
-    (bots, $game:path) => {{
+    (bots, $game:path, $list:ident) => {{
         use mg_core::HasBots;
         use mg_protocol::WireBots;
-        <$game>::BOT_KINDS
+        <$game>::$list
             .iter()
             .map(|kind| <$game>::bot_kind_to_wire(*kind))
             .collect()
     }};
-    (no_bots, $game:path) => {
+    (no_bots, $game:path, $list:ident) => {
         Vec::new()
     };
 }
 
-macro_rules! validate_bot_kind_for {
-    (bots, $game:path, $bot:expr, $kind:expr) => {{
+macro_rules! bot_kinds_for_settings {
+    (bots, $game:path, $settings:expr) => {{
+        use mg_core::HasBots;
         use mg_protocol::WireBots;
-        <$game>::bot_kind_from_wire($bot)
-            .map(|_| ())
-            .map_err(CreateError::from)
+        let settings = parse_settings::<$game>($settings)?;
+        <$game>::BOT_KINDS
+            .iter()
+            .filter(|kind| <$game>::can_bot_play(**kind, &settings))
+            .map(|kind| <$game>::bot_kind_to_wire(*kind))
+            .collect()
     }};
-    (no_bots, $game:path, $bot:expr, $kind:expr) => {
+    (no_bots, $game:path, $settings:expr) => {
+        Vec::new()
+    };
+}
+
+macro_rules! validate_bot_for {
+    (bots, $game:path, $settings:expr, $bot:expr, $kind:expr) => {{
+        use mg_core::HasBots;
+        use mg_protocol::WireBots;
+        let settings = parse_settings::<$game>($settings)?;
+        if <$game>::can_bot_play(<$game>::bot_kind_from_wire($bot)?, &settings) {
+            Ok(())
+        } else {
+            Err(CreateError::BotCannotPlay)
+        }
+    }};
+    (no_bots, $game:path, $settings:expr, $bot:expr, $kind:expr) => {
         Err(CreateError::NoBots($kind.info().name))
     };
 }
@@ -113,18 +136,31 @@ macro_rules! define_dispatch {
             }
         }
 
-        /// Checks that a bot kind belongs to `kind` and names an existing bot.
-        pub fn validate_bot_kind(kind: GameKind, bot: &proto::BotKind) -> Result<(), CreateError> {
+        /// Checks that `bot` is one of the game's and can play under `settings`.
+        pub fn validate_bot(
+            settings: &proto::GameSettings,
+            bot: &proto::BotKind,
+        ) -> Result<(), CreateError> {
+            let kind = GameKind::of_settings(settings)?;
             match kind {
-                $(GameKind::$kind => validate_bot_kind_for!($bots, $game, bot, kind),)*
+                $(GameKind::$kind => validate_bot_for!($bots, $game, settings, bot, kind),)*
             }
         }
 
         /// Built-in bot kinds offered for a game, in UI order.
         pub fn bot_kinds(kind: GameKind) -> Vec<proto::BotKind> {
             match kind {
-                $(GameKind::$kind => bot_kinds_for!($bots, $game),)*
+                $(GameKind::$kind => bot_kinds_for!($bots, $game, BOT_KINDS),)*
             }
+        }
+
+        /// Those of [`bot_kinds`] that can play under `settings`.
+        pub fn bot_kinds_for_settings(
+            settings: &proto::GameSettings,
+        ) -> Result<Vec<proto::BotKind>, CreateError> {
+            Ok(match GameKind::of_settings(settings)? {
+                $(GameKind::$kind => bot_kinds_for_settings!($bots, $game, settings),)*
+            })
         }
 
         /// Bounds of the numeric settings as the game enforces them for `settings`, which may be

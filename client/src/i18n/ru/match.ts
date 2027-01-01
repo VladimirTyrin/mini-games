@@ -100,6 +100,8 @@ export const match: Messages["match"] = {
     addPerson: "Добавить игрока на этом устройстве",
     nameOf: (number: number) => `Имя игрока ${number}`,
     watching: "Зритель:",
+    aboutBots: "Чем отличаются боты?",
+    botDownloadFailed: "Не удалось загрузить бота: проверь интернет и попробуй ещё раз",
   },
   form: {
     moreOptions: "Ещё настройки",

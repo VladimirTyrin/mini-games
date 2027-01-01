@@ -7,11 +7,13 @@ import AppHeader from "@/components/AppHeader.vue";
 import HowToPlay from "@/components/HowToPlay.vue";
 import HowToPlayButton from "@/components/HowToPlayButton.vue";
 import Avatar from "@/components/Avatar.vue";
+import BotGuide from "@/components/BotGuide.vue";
 import ChatPanel from "@/components/ChatPanel.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import InviteFriends from "@/components/InviteFriends.vue";
 import SettingsEditor from "@/components/SettingsEditor.vue";
 import { pluginBySettings } from "@/games";
+import { findBot } from "@/games/find-bot";
 import { lobbyDisplayName } from "@/games/lobby-name";
 import { botName, botNumbers } from "@/games/seat-names";
 import { t } from "@/i18n";
@@ -26,7 +28,7 @@ import { type LocalSeat, useMatchStore } from "@/stores/match";
 import { usePrefsStore } from "@/stores/prefs";
 import { sameIdentity } from "@/util/players";
 import { settingsProblemText } from "@/util/refusal-text";
-import { type SettingsProblem, botKinds, gameCatalog, settingsProblem } from "@/wasm/core";
+import { type SettingsProblem, botKindsForSettings, gameCatalog, settingsProblem } from "@/wasm/core";
 
 const router = useRouter();
 const connection = useConnectionStore();
@@ -43,11 +45,8 @@ const facts = computed(() =>
     : [],
 );
 const info = computed(() => gameCatalog().find((game) => game.id === plugin.value?.id));
-const takesBots = computed(
-  () => !state.value?.settings || (plugin.value?.takesBots?.(state.value.settings) ?? true),
-);
 const availableBots = computed(() =>
-  plugin.value && info.value?.hasBots && takesBots.value ? botKinds(plugin.value.id) : [],
+  state.value?.settings && info.value?.hasBots ? botKindsForSettings(state.value.settings) : [],
 );
 const mySeat = computed(() => (lobby.mySeatIndex >= 0 ? state.value?.seats[lobby.mySeatIndex] : undefined));
 const humanSeats = computed(() => state.value?.seats.filter((seat) => !seat.botKind).length ?? 0);
@@ -102,9 +101,10 @@ async function saveSettings(): Promise<void> {
     .catch(() => undefined);
 }
 
-/** Bots seated for settings whose games they cannot play (Yatzy's real dice). */
+/** Bots seated before the settings changed to ones they cannot play with. */
 const botsCannotPlay = computed(
-  () => !takesBots.value && (state.value?.seats.some((seat) => seat.botKind !== undefined) ?? false),
+  () =>
+    state.value?.seats.some((seat) => seat.botKind && !findBot(availableBots.value, seat.botKind)) ?? false,
 );
 /** Nobody else is here: play locally instead (no ping, works offline). */
 /** The score of the matches these players played in a row here. */
@@ -308,6 +308,7 @@ function kick(): void {
           >
             + {{ plugin.botLabel(kind) }}
           </button>
+          <BotGuide class="w-full" :plugin="plugin" :bots="availableBots" />
         </div>
         <p v-if="state.observers.length" class="pt-2 text-xs text-gray-400">
           {{ t.lobby.watchers }}

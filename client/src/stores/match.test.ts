@@ -66,6 +66,7 @@ vi.mock("@/local/local-match-source", () => ({
   LocalMatchSource: class {
     readonly kind = "local";
     constructor(readonly header: unknown) {}
+    on(): void {}
     start(): void {}
     leave(): void {}
   },

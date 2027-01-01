@@ -145,10 +145,10 @@ secret), never by display name, which may repeat.
 The Android app is the same web build inside Capacitor (built with `VITE_PLATFORM=android`, which
 adds the native back button and Google sign-in); see `docs/android.md`.
 
-## Bots (`crates/arena`, `crates/bot-sdk`, `crates/ffi`, `network-bots`)
+## Bots (`crates/arena`, `crates/bot-sdk`)
 
 Built-in bots run inside the authority. Everything else that plays reuses the same core
 instead of re-implementing rules: `mg-arena` runs bot-vs-bot matches through the registry
-authority, `mg-bot-sdk` is a Rust WebSocket client that mirrors server matches with the core,
-and `mg-ffi` exposes local authorities and mirrors through a C ABI, which the C# bots in
-`network-bots` load via P/Invoke. See `docs/bots.md`.
+authority, and `mg-bot-sdk` is a Rust WebSocket client that mirrors server matches with the
+core. Bots that learned to play (`crates/lab/*`, trained by `ml/`) are known to the arena alone.
+See `docs/bots.md`.

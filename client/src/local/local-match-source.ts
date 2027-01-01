@@ -13,6 +13,7 @@ import {
 } from "@/proto/minigames/v2/match_pb";
 import { CommonRefusal, RefusalSchema } from "@/proto/minigames/v2/refusal_pb";
 import { ReplayFileSchema } from "@/proto/minigames/v2/replay_pb";
+import { TicTacToeBotKind } from "@/proto/minigames/v2/tictactoe_pb";
 import { CommandRejectedError } from "@/match/command-rejected-error";
 import type {
   GameCommandInit,
@@ -82,6 +83,10 @@ export class LocalMatchSource implements MatchSource {
       seedHigh: seed[0] ?? 0,
       seedLow: seed[1] ?? 0,
       watchedSeats: this.seatsHere.length === 0 ? this.header.seats.length : 0,
+      needsIntuitionNet: this.header.seats.some(
+        ({ botKind }) =>
+          botKind?.game.case === "tictactoe" && botKind.game.value === TicTacToeBotKind.INTUITION,
+      ),
     });
   }
 
@@ -226,14 +231,22 @@ export class LocalMatchSource implements MatchSource {
       case "ended":
         this.events.emit("ended", null);
         break;
+      case "botDownloadFailed":
+        console.error("a bot did not download:", message.message);
+        this.events.emit("botDownloadFailed", null);
+        break;
       case "failed":
-        // The board would stay empty or frozen: end the match as aborted, which says so.
-        console.error("local authority failed:", message.message);
-        for (const pending of this.pending.values()) pending.reject(new Error(message.message));
-        this.pending.clear();
-        this.events.emit("ended", null);
+        this.fail(message.message);
         break;
     }
+  }
+
+  /** The board would stay empty or frozen: end the match as aborted, which says so. */
+  private fail(message: string): void {
+    console.error("local authority failed:", message);
+    for (const pending of this.pending.values()) pending.reject(new Error(message));
+    this.pending.clear();
+    this.events.emit("ended", null);
   }
 
   private settle(requestId: number, value: Uint8Array | null): void {

@@ -1,6 +1,6 @@
 use mg_core::{PlayerSpec, ScoreKind};
 use mg_protocol::proto;
-use mg_registry::{GameKind, bot_kinds, create_mirror};
+use mg_registry::{GameKind, bot_kinds, bot_kinds_for_settings, create_mirror};
 use prost::Message;
 use wasm_bindgen::prelude::*;
 
@@ -51,12 +51,34 @@ pub fn default_settings(game_id: &str) -> Result<Vec<u8>, JsError> {
 /// Encoded `BotKind`s a game offers, concatenated as length-delimited messages.
 #[wasm_bindgen(js_name = botKinds)]
 pub fn bot_kinds_delimited(game_id: &str) -> Result<Vec<u8>, JsError> {
+    encode_bot_kinds(&bot_kinds(kind_by_id(game_id)?))
+}
+
+/// Those of them that can play under `settings`; all of them while the settings are invalid (a
+/// form being edited).
+#[wasm_bindgen(js_name = botKindsForSettings)]
+pub fn bot_kinds_for_settings_delimited(settings: &[u8]) -> Result<Vec<u8>, JsError> {
+    let settings = proto::GameSettings::decode(settings)?;
+    let kinds = match bot_kinds_for_settings(&settings) {
+        Ok(kinds) => kinds,
+        Err(_) => bot_kinds(GameKind::of_settings(&settings)?),
+    };
+    encode_bot_kinds(&kinds)
+}
+
+fn encode_bot_kinds(kinds: &[proto::BotKind]) -> Result<Vec<u8>, JsError> {
     let mut out = Vec::new();
-    for kind in bot_kinds(kind_by_id(game_id)?) {
-        kind.encode_length_delimited(&mut out)
-            .map_err(|e| JsError::new(&e.to_string()))?;
+    for kind in kinds {
+        kind.encode_length_delimited(&mut out)?;
     }
     Ok(out)
+}
+
+/// Gives TicTacToe's `intuition` bot its network, without which no match with it can start.
+#[wasm_bindgen(js_name = loadIntuitionNet)]
+pub fn load_intuition_net(bytes: &[u8]) -> Result<(), JsError> {
+    mg_tictactoe::load_intuition_net(bytes)
+        .map_err(|error| JsError::new(&format!("a network of {} bytes is not ours", error.found)))
 }
 
 /// JSON array of `{"field","min","max"}` bounds of the numeric settings, as the game enforces

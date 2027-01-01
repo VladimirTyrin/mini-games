@@ -11,6 +11,8 @@ workspace = true
 
 [features]
 json = ["mg-protocol/json"]
+# Every bot has all its data in the binary. Without it the page loads some of it when needed.
+bundled-bots = ["mg-tictactoe/bundled-net"]
 
 [dependencies]
 mg-core.workspace = true

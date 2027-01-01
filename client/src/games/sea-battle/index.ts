@@ -1,5 +1,6 @@
 import type { GamePlugin } from "../game-plugin";
 import { t } from "@/i18n";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { SeaBattleBotKind, SeaBattlePhase } from "@/proto/minigames/v2/sea_battle_pb";
 
 import Board from "./SeaBattleBoard.vue";
@@ -8,16 +9,15 @@ import HelpRu from "./SeaBattleHelp.ru.vue";
 import SeaBattleIcon from "./SeaBattleIcon.vue";
 import SettingsForm from "./SeaBattleSettings.vue";
 
-function botLabel(kind: SeaBattleBotKind): string {
-  switch (kind) {
-    case SeaBattleBotKind.EASY:
-      return t.games.seaBattle.bots.easy;
+/** The bot's key in the texts. */
+function botKey(kind: BotKind): keyof typeof t.games.seaBattle.bots {
+  switch (kind.game.value) {
     case SeaBattleBotKind.MEDIUM:
-      return t.games.seaBattle.bots.medium;
+      return "medium";
     case SeaBattleBotKind.HARD:
-      return t.games.seaBattle.bots.hard;
+      return "hard";
     default:
-      return t.common.bot;
+      return "easy";
   }
 }
 
@@ -36,9 +36,8 @@ export const seaBattlePlugin: GamePlugin = {
   Board,
   Help: { en: HelpEn, ru: HelpRu },
   describeSettings: () => [t.games.seaBattle.facts.classicRules],
-  botLabel(kind) {
-    return kind.game.case === "seaBattle" ? botLabel(kind.game.value) : t.common.bot;
-  },
+  botLabel: (kind) => t.games.seaBattle.bots[botKey(kind)],
+  botNote: (kind) => t.games.seaBattle.botNotes[botKey(kind)],
   controls: {
     get keyboard() {
       return t.games.seaBattle.controls.keyboard;

@@ -25,7 +25,7 @@ export const lobby: Messages["lobby"] = {
   notReady: "Не готово",
   waitingForVotes: "Ждём",
   serverUpdatingSoon: "Сервер скоро обновится: начни матч после обновления",
-  botsCannotPlay: "Боты не могут бросать настоящие кубики: убери их или выбери кубики в игре",
+  botsCannotPlay: "Не все боты здесь умеют играть с такими настройками: убери их или измени настройки",
   editSettingsToStart: "— измени настройки, чтобы начать",
   start: "Начать",
   startOffline: "Начать (офлайн)",

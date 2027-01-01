@@ -1,4 +1,4 @@
-//! Release-build timings for the default minimax budget (successor of the legacy criterion
+//! Release-build timings for the default budgets of the searching bots (successor of the legacy criterion
 //! bench): `cargo test -p mg-tictactoe --release -- --ignored --nocapture timing`.
 
 #![allow(clippy::print_stdout, reason = "reports timings to the developer")]
@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use mg_core::{Bot, Budget, CoreRng};
 
 use super::{decide, new_game, place, position};
-use crate::{Command, MINIMAX_BOT_BUDGET, MinimaxBot, RandomBot, TicTacToe};
+use crate::{
+    Command, MINIMAX_BOT_BUDGET, MinimaxBot, RandomBot, STRONG_BOT_BUDGET, StrongBot, TicTacToe,
+};
 
 const LIMIT: Duration = Duration::from_millis(150);
 
@@ -94,4 +96,30 @@ fn timing_minimax() {
     println!("15x15 minimax vs itself: {:?}", game.end());
 
     assert!(empty.max(early).max(slowest) < LIMIT);
+}
+
+#[test]
+#[ignore = "timing; run in release"]
+fn timing_strong() {
+    let xs = [(7, 7), (7, 8), (6, 6), (5, 5), (6, 8)];
+    let os = [(8, 7), (8, 8), (9, 9), (10, 10), (8, 6)];
+    let mut slowest = Duration::ZERO;
+    for (name, game) in [
+        ("15x15/5, one mark", position(15, 5, &[(7, 7)], &[])),
+        (
+            "15x15/5, three marks",
+            position(15, 5, &[(7, 7), (9, 6)], &[(8, 8)]),
+        ),
+        ("15x15/5, ten marks", position(15, 5, &xs, &os)),
+        ("20x20/5", position(20, 5, &xs, &os)),
+        ("20x20/10", position(20, 10, &xs, &os)),
+        ("20x20/20", position(20, 20, &xs, &os)),
+    ] {
+        let started = Instant::now();
+        decide(&mut StrongBot, &game, STRONG_BOT_BUDGET);
+        let took = started.elapsed();
+        println!("strong, {name}: {took:?}");
+        slowest = slowest.max(took);
+    }
+    assert!(slowest < LIMIT);
 }

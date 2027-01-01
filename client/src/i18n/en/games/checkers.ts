@@ -8,6 +8,12 @@ export const checkers = {
     capturesMayStop: "captures may stop",
   },
   bots: { easy: "Easy bot", medium: "Medium bot", hard: "Hard bot", master: "Master bot (slow)" },
+  botNotes: {
+    easy: "Moves almost at random, though it likes to capture",
+    medium: "Thinks a couple of moves ahead",
+    hard: "Looks further ahead and seldom gives pieces away",
+    master: "The strongest, but thinks over a move for several seconds",
+  },
   controls: {
     keyboard: "Click a piece, then where it goes",
     touch: "Tap a piece, then where it goes",

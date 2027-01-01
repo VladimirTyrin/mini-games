@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#f4f5f2, #15181a);
+    --panel: light-dark(#ffffff, #1e2225);
+    --line: light-dark(#d5d9d2, #33393d);
+    --text: light-dark(#1c2124, #e6e9e7);
+    --quiet: light-dark(#5d676c, #9aa5aa);
+    --bot0: light-dark(#0f766e, #3cc4b5);
+    --bot1: light-dark(#c2410c, #f58a5b);
+    --other: light-dark(#6d6a86, #a3a0c2);
+    --gold: light-dark(#f5d565, #6f5a14);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 1500px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; }
+  .quiet { color: var(--quiet); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 18px 4px 0; white-space: nowrap; }
+  th { font-weight: 500; color: var(--quiet); }
+  th:first-child, td:first-child { text-align: left; }
+  .bot { font-weight: 650; }
+  .share { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 10px; max-width: 700px; }
+  .columns { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; min-width: 0; }
+  @media (min-width: 900px) and (orientation: landscape) {
+    .columns { grid-template-columns: minmax(330px, 1fr) minmax(0, min(66%, calc(100vh - 225px))); align-items: start; }
+    .viewer { position: sticky; top: 20px; grid-column: 2; grid-row: 1; }
+  }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .filters, .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--bot0); outline-offset: 2px; }
+  .games { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+  .game { min-width: 46px; padding: 3px 6px; color: #fff; border: 2px solid transparent; font-variant-numeric: tabular-nums; }
+  @media (prefers-color-scheme: dark) { .game { color: #101314; } }
+  .game[aria-pressed=true] { border-color: var(--text); }
+  svg { display: block; width: 100%; height: auto; margin: 10px 0; }
+  input[type=range] { flex: 1 1 140px; accent-color: var(--bot0); }
+  .counter { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <p id="subtitle" class="quiet"></p>
+    <p class="quiet" id="keys" hidden>Keys: ← → moves, ↑ ↓ games, space plays. Pale marks are the random opening.</p>
+  </header>
+  <div class="columns">
+    <section class="panel viewer" id="viewer" hidden>
+      <p id="caption"></p>
+      <svg id="board" role="img" aria-label="Board"></svg>
+      <div class="controls">
+        <button id="back" aria-label="Previous move">←</button>
+        <button id="play"></button>
+        <button id="forward" aria-label="Next move">→</button>
+        <input id="position" type="range" min="0" aria-label="Move">
+        <span id="counter" class="counter"></span>
+      </div>
+    </section>
+    <div class="side">
+    <section class="panel">
+      <div class="scroll"><table id="score"></table></div>
+      <div id="share" class="share"></div>
+      <p id="duel" style="margin-top:10px" hidden></p>
+    </section>
+    <section class="panel">
+      <div class="filters">
+        <label>Show <select id="filter"></select></label>
+        <span id="shown" class="quiet"></span>
+      </div>
+      <div id="games" class="games"></div>
+    </section>
+    </div>
+  </div>
+</main>
+<script>
+const data = /*ARENA_DATA*/null;
+const $ = (id) => document.getElementById(id);
+const botColour = (bot) => (bot === undefined ? "var(--other)" : bot < 2 ? `var(--bot${bot})` : "var(--other)");
+const percent = (share) => `${(100 * share).toFixed(1)} %`;
+const element = (tag, text, parent) => {
+  const made = document.createElement(tag);
+  if (text !== undefined) made.textContent = text;
+  parent?.append(made);
+  return made;
+};
+// The same bot may play itself: its two entries need telling apart.
+const names = data.bots.map((bot, index) =>
+  data.bots.some((other, at) => at !== index && other.name === bot.name) ? `${bot.name} #${index + 1}` : bot.name);
+
+document.title = `${names.join(" vs ")} — arena`;
+$("title").textContent = names.join(" vs ");
+$("subtitle").textContent =
+  `${data.game}${data.board ? ` ${data.board.width}×${data.board.height}, ${data.board.winCount} in a row` : ""}, ` +
+  `${data.games.length} games (${data.distinctGames} different), ` +
+  (data.openingMoves ? `${data.openingMoves} random opening moves per seat` : "no random opening") + `, seed ${data.seed}`;
+
+const movesFirst = (game, bot) => game.moves[0]?.bot === bot;
+const winsOf = (bot, accepts) => {
+  const games = data.games.filter(accepts);
+  return games.length ? `${games.filter((game) => game.winners.includes(bot)).length} / ${games.length}` : "–";
+};
+const rows = [
+  ["Score", (bot) => `${percent(bot.score)} ± ${(100 * bot.margin).toFixed(1)}`],
+  ["Wins", (bot) => bot.wins],
+  ...(data.board ? [
+    ["Wins moving first", (_, index) => winsOf(index, (game) => movesFirst(game, index))],
+    ["Wins moving second", (_, index) => winsOf(index, (game) => game.moves.length > 0 && !movesFirst(game, index))],
+  ] : []),
+  ["Draws", (bot) => bot.draws],
+  ["Losses", (bot) => bot.losses],
+  ["Unfinished", (bot) => bot.unfinished],
+  ["Mean move", (bot) => `${bot.meanMs.toFixed(0)} ms`],
+  ["Slowest move", (bot) => `${bot.slowestMs.toFixed(0)} ms`],
+];
+const head = element("tr", undefined, $("score"));
+element("th", "", head);
+names.forEach((name, index) => {
+  const cell = element("th", name, head);
+  cell.className = "bot";
+  cell.style.color = botColour(index);
+});
+for (const [title, valueOf] of rows) {
+  const row = element("tr", undefined, $("score"));
+  element("td", title, row).className = "quiet";
+  data.bots.forEach((bot, index) => element("td", valueOf(bot, index), row));
+}
+data.bots.forEach((bot, index) => {
+  const part = element("span", undefined, $("share"));
+  part.style.cssText = `flex: ${bot.wins + bot.draws / data.bots.length} 0 0; background: ${botColour(index)}`;
+});
+$("keys").hidden = !data.board;
+
+if (data.duel && data.openingMoves) {
+  $("duel").hidden = false;
+  $("duel").textContent =
+    `Openings, each played from both seats: ${data.duel.won} won by ${names[0]}, ` +
+    `${data.duel.even} shared, ${data.duel.lost} won by ${names[1]}.`;
+}
+
+const filters = [
+  { label: "all games", accepts: () => true },
+  ...names.map((name, bot) => ({ label: `lost by ${name}`, accepts: (game) => game.winners.length > 0 && !game.winners.includes(bot) })),
+  { label: "draws and unfinished", accepts: (game) => game.winners.length === 0 },
+];
+filters.forEach((filter, index) => { element("option", filter.label, $("filter")).value = index; });
+
+let shown = [];
+let current = null;
+let position = 0;
+let timer = null;
+
+function listGames() {
+  shown = data.games.filter(filters[Number($("filter").value)].accepts);
+  $("shown").textContent = `${shown.length} of ${data.games.length}`;
+  $("games").replaceChildren(...shown.map((game) => {
+    const button = element("button", game.number + 1);
+    button.className = "game";
+    button.style.background = game.winners.length ? botColour(game.winners[0]) : "var(--quiet)";
+    button.title = `${resultOf(game)}, ${game.moves.length || game.ticks} ${game.moves.length ? "moves" : "ticks"}`;
+    button.setAttribute("aria-pressed", String(game === current));
+    button.onclick = () => open(game);
+    return button;
+  }));
+}
+
+const resultOf = (game) =>
+  game.winners.length ? `${game.winners.map((bot) => names[bot]).join(", ")} won` : game.isFinished ? "draw" : "unfinished";
+
+function open(game) {
+  stop();
+  current = game;
+  position = game.moves.length;
+  $("viewer").hidden = !data.board;
+  [...$("games").children].forEach((button, index) => button.setAttribute("aria-pressed", String(shown[index] === game)));
+  draw();
+}
+
+function draw() {
+  if (!current || !data.board) return;
+  const { width, height } = data.board;
+  const first = current.moves[0]?.bot;
+  const caption = $("caption");
+  caption.replaceChildren(`Game ${current.number + 1}: `);
+  data.bots.forEach((_, bot) => {
+    const name = element("span", `${names[bot]} (${bot === first ? "X" : "O"})`, caption);
+    name.className = "bot";
+    name.style.color = botColour(bot);
+    caption.append(bot + 1 < data.bots.length ? " vs " : ` — ${resultOf(current)}`);
+  });
+  const parts = [`<rect width="${width}" height="${height}" fill="none"/>`];
+  for (let x = 0; x <= width; x++) parts.push(`<path d="M${x} 0V${height}" stroke="var(--line)" stroke-width=".03"/>`);
+  for (let y = 0; y <= height; y++) parts.push(`<path d="M0 ${y}H${width}" stroke="var(--line)" stroke-width=".03"/>`);
+  const last = current.moves[position - 1];
+  if (last) parts.push(`<rect x="${last.x}" y="${last.y}" width="1" height="1" fill="var(--gold)"/>`);
+  current.moves.slice(0, position).forEach((move, index) => {
+    const pale = index < data.openingMoves * data.bots.length ? 0.45 : 1;
+    const style = `fill="none" stroke="${botColour(move.bot)}" stroke-width=".12" stroke-linecap="round" opacity="${pale}"`;
+    parts.push(move.bot === first
+      ? `<path d="M${move.x + 0.16} ${move.y + 0.3}l.52 .52m0 -.52l-.52 .52" ${style}/>`
+      : `<circle cx="${move.x + 0.42}" cy="${move.y + 0.56}" r=".27" ${style}/>`);
+    parts.push(`<text x="${move.x + 0.95}" y="${move.y + 0.25}" font-size=".22" text-anchor="end" fill="var(--quiet)">${index + 1}</text>`);
+  });
+  const line = current.line;
+  if (line && position === current.moves.length)
+    parts.push(`<path d="M${line.x1 + 0.42} ${line.y1 + 0.56}L${line.x2 + 0.42} ${line.y2 + 0.56}" stroke="var(--text)" stroke-width=".1" stroke-linecap="round"/>`);
+  $("board").setAttribute("viewBox", `-.05 -.05 ${width + 0.1} ${height + 0.1}`);
+  $("board").innerHTML = parts.join("");
+  $("position").max = current.moves.length;
+  $("position").value = position;
+  $("counter").textContent = `${position} / ${current.moves.length}`;
+  $("play").textContent = timer === null ? "Play" : "Pause";
+}
+
+function stop() { clearInterval(timer); timer = null; }
+function moveTo(target) {
+  if (!current) return;
+  position = Math.max(0, Math.min(current.moves.length, target));
+  if (position === current.moves.length) stop();
+  draw();
+}
+function togglePlay() {
+  if (timer !== null) stop();
+  else {
+    if (position === current.moves.length) position = Math.min(data.openingMoves * data.bots.length, position);
+    timer = setInterval(() => moveTo(position + 1), 450);
+  }
+  draw();
+}
+function neighbour(step) {
+  const next = shown[shown.indexOf(current) + step];
+  if (next) open(next);
+}
+
+$("filter").onchange = () => { $("filter").blur(); listGames(); if (!shown.includes(current) && shown[0]) open(shown[0]); };
+$("back").onclick = () => { stop(); moveTo(position - 1); };
+$("forward").onclick = () => { stop(); moveTo(position + 1); };
+$("play").onclick = togglePlay;
+$("position").oninput = (event) => { stop(); moveTo(Number(event.target.value)); };
+// A button pressed with the mouse gives the keys back to the board.
+document.addEventListener("click", (event) => {
+  if (event.detail > 0) event.target.closest("button")?.blur();
+});
+document.addEventListener("keydown", (event) => {
+  if (!data.board || !current || event.target.matches("select, input, button")) return;
+  const action = {
+    ArrowLeft: () => { stop(); moveTo(position - 1); },
+    ArrowRight: () => { stop(); moveTo(position + 1); },
+    ArrowUp: () => neighbour(-1),
+    ArrowDown: () => neighbour(1),
+    " ": togglePlay,
+  }[event.key];
+  if (!action) return;
+  event.preventDefault();
+  action();
+});
+listGames();
+if (shown[0]) open(shown[0]);
+</script>
+</body>
+</html>

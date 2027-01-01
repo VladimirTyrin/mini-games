@@ -2,7 +2,9 @@ use mg_core::{Bot, Budget, CoreRng, Game, Slot};
 
 use super::{GUEST, HOST, decide, new_game, place, position};
 use crate::bots::{Candidate, Neighbourhood, Score, Search, SearchBoard, Side};
-use crate::{Command, GameEnd, MINIMAX_BOT_BUDGET, Mark, MinimaxBot, Point, RandomBot, TicTacToe};
+use crate::{
+    Command, GameEnd, MINIMAX_BOT_BUDGET, Mark, MinimaxBot, Point, RandomBot, StrongBot, TicTacToe,
+};
 
 /// Small budget so debug-build tests stay fast; strength tests use the default.
 const TEST_BUDGET: u64 = 1_000_000;
@@ -20,7 +22,12 @@ fn occupied(game: &TicTacToe) -> Vec<Point> {
 }
 
 /// Plays `moves` random legal moves (fewer if the game ends first).
-fn random_position(size: u32, win_count: u32, moves: usize, rng: &mut CoreRng) -> TicTacToe {
+pub(super) fn random_position(
+    size: u32,
+    win_count: u32,
+    moves: usize,
+    rng: &mut CoreRng,
+) -> TicTacToe {
     let mut game = new_game(size, size, win_count);
     for _ in 0..moves {
         if game.end().is_some() {
@@ -36,7 +43,7 @@ fn random_position(size: u32, win_count: u32, moves: usize, rng: &mut CoreRng) -
     game
 }
 
-fn play_out(
+pub(super) fn play_out(
     game: &mut TicTacToe,
     seats: [&mut dyn Bot<TicTacToe>; 2],
     budgets: [u64; 2],
@@ -117,7 +124,11 @@ fn bots_always_return_a_legal_move() {
             continue;
         };
         for budget in [0, 1, 20_000, 200_000] {
-            for bot in [&mut MinimaxBot as &mut dyn Bot<TicTacToe>, &mut RandomBot] {
+            for bot in [
+                &mut MinimaxBot as &mut dyn Bot<TicTacToe>,
+                &mut RandomBot,
+                &mut StrongBot,
+            ] {
                 let command = bot
                     .decide(&game, slot, &mut rng, &mut Budget::new(budget))
                     .unwrap_or_else(|| panic!("{bot:?} gave up, budget {budget}"));

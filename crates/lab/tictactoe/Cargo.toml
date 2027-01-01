@@ -1,0 +1,21 @@
+[package]
+name = "mg-tictactoe-lab"
+description = "TicTacToe bots that learned to play, for the arena only, and the games they learn from"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tictactoe-selfplay"
+path = "src/bin/selfplay/main.rs"
+
+[dependencies]
+mg-core.workspace = true
+mg-tictactoe = { workspace = true, features = ["bundled-net"] }
+clap.workspace = true
+ndarray = "0.16"
+thiserror = "2"

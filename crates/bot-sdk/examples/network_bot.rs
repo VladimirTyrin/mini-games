@@ -79,10 +79,11 @@ async fn run(cli: Cli) -> Result<(), ExampleError> {
 
 async fn play<G: WireBots>(cli: &Cli, game: GameKind) -> Result<(), ExampleError> {
     let mine = ArenaBot::find(game, &cli.bot)?;
+    let my_kind = mine.built_in_kind()?;
     let opponents = cli
         .opponents
         .iter()
-        .map(|name| ArenaBot::find(game, name).map(|bot| bot.kind))
+        .map(|name| ArenaBot::find(game, name)?.built_in_kind())
         .collect::<Result<Vec<_>, _>>()?;
     let settings = match &cli.settings_json {
         Some(json) => settings_from_json(game, json)?,
@@ -104,7 +105,7 @@ async fn play<G: WireBots>(cli: &Cli, game: GameKind) -> Result<(), ExampleError
             Some(_) => session.wait_for_match().await?,
             None => session.host_match(&setup).await?,
         };
-        let mut strategy = BuiltinBot::<G>::from_wire(&mine.kind, cli.seed + u64::from(round))?;
+        let mut strategy = BuiltinBot::<G>::from_wire(&my_kind, cli.seed + u64::from(round))?;
         let summary = session.play_match(header, &mut strategy).await?;
         report(round, &summary);
         if cli.join.is_none() {

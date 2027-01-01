@@ -11,13 +11,14 @@ import SettingsEditor from "@/components/SettingsEditor.vue";
 import { pluginById } from "@/games";
 import { controlsHintFor } from "@/games/game-plugin";
 import { initialSettings } from "@/games/initial-settings";
+import { findBot } from "@/games/find-bot";
 import { restoreLineup } from "@/games/local-lineup";
 import { t } from "@/i18n";
 import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { type LocalSeat, useMatchStore } from "@/stores/match";
 import { useConnectionStore } from "@/stores/connection";
 import { usePrefsStore } from "@/stores/prefs";
-import { type SettingsProblem, botKinds, gameCatalog } from "@/wasm/core";
+import { type SettingsProblem, botKinds, botKindsForSettings, gameCatalog } from "@/wasm/core";
 
 const props = defineProps<{ gameId: string }>();
 const router = useRouter();
@@ -55,19 +56,23 @@ watch([pickedBots, prefersWatching, people], () => {
     bots: pickedBots.value,
   });
 });
-/** With settings no bot can play (Yatzy's real dice) the picked ones wait until they can again. */
-const usableBots = computed(() =>
-  settings.value && plugin?.takesBots?.(settings.value) === false ? [] : availableBots,
-);
+const usableBots = computed(() => (settings.value ? botKindsForSettings(settings.value) : availableBots));
 /** Watching: no seat for the people here, the bots play alone. */
 const watching = computed({
   get: () => prefersWatching.value && usableBots.value.length > 0,
   set: (picked) => (prefersWatching.value = picked),
 });
+/**
+ * A picked bot that cannot play with these settings gives its seat to one that can, if there is
+ * one, and takes it back once it can again.
+ */
 const bots = computed({
   get: () => {
     const taken = watching.value ? 0 : 1 + people.value.length;
-    return usableBots.value.length > 0 ? pickedBots.value.slice(0, (info?.maxPlayers ?? 1) - taken) : [];
+    return pickedBots.value
+      .map((bot) => findBot(usableBots.value, bot) ?? usableBots.value[0])
+      .filter((bot) => bot !== undefined)
+      .slice(0, (info?.maxPlayers ?? 1) - taken);
   },
   set: (picked) => (pickedBots.value = picked),
 });

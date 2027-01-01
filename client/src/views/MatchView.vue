@@ -95,8 +95,14 @@ async function update(): Promise<void> {
 /** Set when this screen ends the match itself and navigates on its own. */
 let isLeavingOnPurpose = false;
 // The match can also end under this screen: the seat was lost after a long disconnect.
-watch(controller, (current) => {
-  if (!current && !isLeavingOnPurpose) void router.replace(lobby.current ? "/lobby" : "/online");
+watch(controller, (current, previous) => {
+  if (current || isLeavingOnPurpose) return;
+  // A local match closed by itself could not start: back to its setup screen.
+  const setup =
+    previous?.source.kind === "local"
+      ? pluginBySettings(previous.source.header.settings?.game.case)?.id
+      : undefined;
+  void router.replace(lobby.current ? "/lobby" : setup ? `/play/${setup}` : "/online");
 });
 
 // A backgrounded tab or app must not let bots play on alone.

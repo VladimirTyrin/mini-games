@@ -5,27 +5,40 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 | What | Where | Rules from |
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
+| Learned bots for TicTacToe (`lines`, `zero`, `policy`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
-| Bots in other languages | `crates/ffi` (`mg-ffi`, library `mini_games`) | C ABI over authorities and mirrors |
-| C# bots (ML, MCTS) | `network-bots` | `mg-ffi` via P/Invoke |
 
 ## Arena
 
 ```bash
-cargo run --release -p mg-arena -- --game tictactoe --bots minimax,random --games 200 --seed 42
+cargo run --release -p mg-arena -- --game tictactoe --bots strong,minimax --games 300 \
+    --opening-moves 2 --seed 2027 --report screens-out/arena.html
 ```
 
 ```text
-tictactoe: 200 games, seed 42
-seat  bot            wins  draws  losses  unfinished
-#0    minimax         ...
-#1    random          ...
-average length: ... ticks
+tictactoe: 300 games (298 different), seed 2027
+bot            wins  draws  losses  unfinished           score  mean move    slowest
+strong          242      0      58           0    80.7 % ± 4.5      55 ms     267 ms
+minimax          58      0     242           0    19.3 % ± 4.5      58 ms     241 ms
+openings, each played from both seats: 92 won by strong, 58 shared, 0 won by minimax
+average length: 28.4 ticks
 ```
 
-- `--bots` lists one built-in bot per seat in slot order (names: the game's bot kinds, e.g.
-  `minimax`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+- Bots change seats from game to game. A round is as many games as there are bots, all on one
+  seed (so with one opening and one first player), with every bot once in every seat.
+- `--opening-moves N`: the game's `random` bot makes the first N moves of every seat. Bots that
+  use no randomness need it: without an opening they repeat one game for each side to start,
+  however many games you ask for ("different" in the first line counts them).
+- An opening often decides the game for a side (in TicTacToe the first player wins 90 % of
+  `strong` against itself), so for two bots the line about openings says more than the score:
+  a bot wins an opening when it scores more than half of its two games.
+- The margin is the 95 % confidence interval. Times are measured with all threads busy, so they
+  are longer than a move takes alone; work budgets, not time, limit the bots.
+- `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
+  for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
+- `--bots` lists one bot per seat (names: the game's bot kinds and its learned bots, e.g.
+  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
@@ -42,7 +55,7 @@ average length: ... ticks
   ```bash
   cargo run --release -p mg-arena -- --game snake --bots strong,careful,careful,careful --games 200
   ```
-- Results depend only on `--seed`: game `i` uses a seed derived from the base seed and `i`, so
+- Results depend only on `--seed`: round `i` uses a seed derived from the base seed and `i`, so
   `--threads N` changes speed, not results.
 - `--settings-json` takes protobuf JSON of `GameSettings`; the default is the game's own
   settings (15x15 TicTacToe, five in a row, which makes minimax slow). For a quick run:
@@ -51,6 +64,130 @@ average length: ... ticks
   client's replay viewer.
 - `--max-ticks` (default 100000) ends real-time games that never finish; they count as
   unfinished.
+
+## TicTacToe's `strong` bot
+
+`crates/games/tictactoe/src/bots/strong`. It thinks as long as `minimax` (`STRONG_BOT_BUDGET`,
+under 100 ms a move in a native release build).
+
+- `ThreatBoard` keeps, for every cell and side, how many windows (places for a winning line) a
+  mark there would complete or leave one or two marks short, updated with every move. The
+  evaluation, the move order and all the threats below are read from it. It works for any board
+  and line length.
+- `FourAttack` looks for a win by fours alone. Every answer to a four is forced, so it sees such
+  wins far beyond the depth of the main search.
+- `StrongSearch` is an iterative-deepening alpha-beta search with a transposition table, null
+  windows and late move reductions, 8–9 plies deep on 15×15. Against a threatened open four it
+  tries only the moves that answer it; forced replies cost no depth.
+
+From an empty board it beats `minimax` from either seat. From random openings of two moves a
+side it has yet to lose an opening (see the run above); it loses single games as the second
+player, where the opening favours the first. Eight times the budget raised its share of wins as
+the second player from about 65 % to 77 %, so a better evaluation is likely to help more than
+speed.
+
+## TicTacToe's `intuition` bot
+
+`crates/games/tictactoe/src/bots/intuition`. It plays what a small neural network likes at first
+sight, without looking ahead: 2 ms a move natively, about 7 ms in WASM on a laptop. It needs no
+graphics card: only training does.
+
+- The network (`models/intuition.bin`, 213 KB) is the policy part of `zero`'s (below) in whole
+  numbers, a byte per weight. So it plays the same everywhere, and a game crate stays free of
+  floats. `ml/tictactoe/quantize.py` makes it. `policy` in the arena is the same network before
+  rounding: 400 games gave `intuition` 46 % ± 4.9 against it.
+- What it does see for itself is a line to complete, its own or the other side's.
+- It picks at random among the cells the network finds at least half as likely as its favourite,
+  so its games do not repeat.
+- It plays only five in a row (`HasBots::can_bot_play`), on a board of any size, though it was
+  trained on 15×15.
+
+The server and the arena have the network built in (`bundled-bots` of `mg-registry`). The browser
+fetches it when a match with the bot starts (`local-authority.worker.ts`): `HasBots::is_bot_loaded`
+is false until then, and such a match is refused. The file's name has the hash of its contents.
+The browser and the service worker (`bot-networks` in `vite.config.ts`) keep it, so it also plays
+offline, and a release downloads it again only when the network changed. The Android app has it in
+its bundle.
+
+## TicTacToe bots that learned to play
+
+`crates/lab/tictactoe` holds them with their trained models (`models/`), `ml/tictactoe` the
+trainers. They know the 15×15 board with five in a row and play only in the arena:
+
+```bash
+cargo run --release -p mg-arena -- --game tictactoe --bots zero-long,strong --games 100 \
+    --opening-moves 2 --seed 2027 --report screens-out/arena.html
+```
+
+| Bot | What it is | Time per move |
+|-----|------------|---------------|
+| `lines` | the search of `strong` with a learned evaluation: a weight for each of the 16,384 patterns of seven cells in a line | as `strong` |
+| `zero` | tree search guided by a neural network, as in AlphaZero (`TreeSearch`), 100 visits | about 0.1 s |
+| `zero-long` | the same with 800 visits | about 0.8 s |
+| `policy` | the move the network likes best, no search at all: `intuition` before rounding | 1–3 ms |
+
+Random openings of two moves a side, every opening from both seats:
+
+| Match | Games | Score of the first | Openings won, shared, lost |
+|-------|------:|--------------------|----------------------------|
+| `zero-long` – `strong` | 100 | 66 % ± 9.2 | 17, 32, 1 |
+| `zero` – `strong` | 200 | 56 % ± 6.8 | 19, 76, 5 |
+| `lines` – `strong` | 200 | 46 % ± 6.8 | 6, 79, 15 |
+| `intuition` – `strong` | 400 | 28 % ± 4.4 | 6, 98, 96 |
+| `zero` – `minimax` | 100 | 81 % ± 7.6 | 31, 19, 0 |
+| `lines` – `minimax` | 100 | 77 % ± 8.2 | 27, 23, 0 |
+| `intuition` – `minimax` | 200 | 67 % ± 6.5 | 38, 59, 3 |
+
+So the network with a tree search beats `strong`, though it takes some three times longer over a
+move, and beats `minimax` without searching at all. Six rounds of play with itself (24,000 games,
+about 45 minutes) did that: taught by the games of `strong` alone, `zero` scored 45 % against it
+and `intuition` 17 %.
+
+The network is small (215,506 weights, five residual blocks of 48 channels) and runs on the
+processor, about 1 ms per position. It says how promising every cell is and who is likely to
+win. `TreeSearch` does not leave forced play to it: `TacticalBoard` finds wins by chains of fours
+and forced blocks exactly, with the code of `strong`.
+
+### Training
+
+Needs an NVIDIA card. Keep the environment and the games outside the repository.
+
+```bash
+pip install -r ml/tictactoe/requirements.txt \
+    --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple
+# 30,000 games of `strong` against itself, about 4 minutes on 24 threads.
+cargo run --release -p mg-tictactoe-lab --bin tictactoe-selfplay -- \
+    --games 30000 --seed 100 --out strong.bin
+python ml/tictactoe/train_lines.py strong.bin --out crates/lab/tictactoe/models/lines.bin
+python ml/tictactoe/train_net.py strong.bin --out net.bin --minutes 8
+cp net.bin crates/lab/tictactoe/models/net.bin
+```
+
+- Games start with 1–6 random moves, and 4 % of the later ones are random too, so the bots also
+  learn positions a good player would not get into. The trainers hold out every twentieth game and
+  print how well they do on those.
+- `improve.py` takes it from there: the network plays itself through the tree search, learns from
+  where the search went and who won, and plays again. `tictactoe-selfplay` runs a thousand games
+  side by side and has `judge.py` judge their positions together on the card, 86,000 a second
+  on an RTX 5080 Laptop:
+
+  ```bash
+  cargo build --release -p mg-tictactoe-lab
+  python ml/tictactoe/improve.py net.pt --selfplay target/release/tictactoe-selfplay \
+      --work-dir rounds --old-games strong.bin --rounds 6
+  ```
+- `zero@rounds/net6.bin` in the arena's `--bots` is `zero` with that network, so networks can play
+  each other (`policy` and `zero-long` take one too).
+- A new network goes into the game with
+
+  ```bash
+  python ml/tictactoe/quantize.py net.pt strong.bin --out crates/games/tictactoe/models/intuition.bin
+  ```
+
+  The games show it how large the numbers inside the network get. Then play `intuition,policy` in the
+  arena, and `the_network_in_the_game_is_the_trained_one` checks that both files are of one network.
+- The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
+  size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)
 
@@ -118,44 +255,3 @@ The bot appears online under `name`; a second sign-in with the same key takes th
 (the first connection gets `ERROR_CODE_SIGNED_IN_ELSEWHERE`). Removing a key from
 `MG_BOT_KEYS`, or giving the name a new key, also revokes the session tokens issued for the old
 one (a token names the key it was issued for).
-
-## C ABI (`mg-ffi`)
-
-`cargo build -p mg-ffi --release` produces `mini_games.dll` / `libmini_games.so` /
-`libmini_games.dylib` (and a static library). Declarations: `crates/ffi/include/mini_games.h`.
-
-- Messages cross as binary protobuf of `proto/minigames/v2` (compile the protos for your
-  language).
-- `MgAuthority`: a local match for any game (`mg_authority_new(MatchHeader, seed)`); seats with
-  a `bot_kind` are played by the built-in bots (`mg_authority_run_bots`). Submit commands, seal
-  frames, render views, get the result or a replay file. `mg_authority_clone` copies the state
-  for search (it replays the match so far, so it costs time proportional to its length).
-- `MgMirror`: the receiving side for network play: `mg_mirror_new(MatchHeader)`, then
-  `mg_mirror_apply_frame` per `TickFrame`; on `MG_STATUS_DESYNC`, build a new mirror from the
-  catch-up's header and `mg_mirror_apply_catch_up`. Also replays (`mg_mirror_from_replay_file`,
-  `mg_mirror_advance_to`).
-- Every call returns an `MgStatus`; `mg_last_error_message` explains a failure (per thread).
-  After `MG_STATUS_REJECTED`, `mg_last_refusal` gives the encoded `Refusal` (the value a server
-  sends in `ErrorResponse.refusal`), and `mg_refusal_english` turns any encoded `Refusal` into
-  its English, the same text as the server's `ErrorResponse.message` (which, for malformed
-  input, names what was wrong instead). In Rust, `mg_protocol::refusal_english` does the same.
-  Results come in library-allocated `MgBuffer`s that the caller frees with `mg_buffer_free`.
-  Handles are freed with `*_free`, are not thread-safe, and panics never cross the boundary.
-- `mg_abi_version` lets a caller refuse an incompatible library.
-
-## C# bots (`network-bots`)
-
-`dotnet build network-bots` restores the NuGet packages, compiles the protos from
-`proto/minigames/v2` (Google.Protobuf + Grpc.Tools, no gRPC), runs
-`cargo build -p mg-ffi --release` and copies the native library next to the output. Override
-`-p:CargoCommand="cargo +1.100.0"` or `-p:CargoTargetDir=...`, or pass `-p:SkipNativeBuild=true`
-and copy the library yourself. See `network-bots/README.md` for the command line.
-
-- `Native/` — P/Invoke (`LibraryImport`) over `mini_games`: `LocalMatch` (authority) and
-  `MatchMirror`.
-- `TicTacToe/Core/TicTacToeEngine` — the local game for bots, tournaments and training; the
-  rules (legal moves, wins, turn order) come from the core.
-- `Network/` — `ClientWebSocket` with protobuf JSON, bot-key sign-in, resume.
-- `TicTacToeRunner` — hosts a lobby against a server bot and plays it, mirroring the match.
-- ML (TorchSharp, ILGPU, `NeuralMcts`, `PolicyValueNetwork`, `SelfPlayTrainer`) stays in C#;
-  boards come from the core's `TicTacToeView`.

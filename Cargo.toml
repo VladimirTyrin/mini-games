@@ -3,8 +3,8 @@ members = [
     "crates/arena",
     "crates/bot-sdk",
     "crates/core",
-    "crates/ffi",
     "crates/games/*",
+    "crates/lab/*",
     "crates/protocol",
     "crates/registry",
     "crates/server",
@@ -57,6 +57,12 @@ strip = false
 [profile.bench]
 debug = true
 
+# The network of the lab bots is unbearably slow unoptimized, even for a test.
+[profile.dev.package]
+matrixmultiply.opt-level = 3
+ndarray.opt-level = 3
+mg-tictactoe-lab.opt-level = 3
+
 [workspace.dependencies]
 mg-core = { path = "crates/core" }
 mg-protocol = { path = "crates/protocol" }
@@ -72,6 +78,7 @@ mg-sea-battle = { path = "crates/games/sea-battle" }
 mg-sudoku = { path = "crates/games/sudoku" }
 mg-yatzy = { path = "crates/games/yatzy" }
 # xtask:game-crates
+mg-tictactoe-lab = { path = "crates/lab/tictactoe" }
 mg-amoebae = { path = "crates/worlds/amoebae" }
 
 clap = { version = "4.6", features = ["derive", "env"] }

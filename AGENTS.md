@@ -6,7 +6,7 @@ Rust core runs the rules everywhere: on the server, in the browser (WASM), in th
 
 Design and status: `docs/refactoring-plan.md`. Architecture: `docs/architecture.md`.
 Adding a game: `docs/adding-a-game.md`. Android app and releases: `docs/android.md`.
-Bots (arena, Rust bot SDK, C ABI, C# bots): `docs/bots.md`. Word Hunt rules and word lists: `docs/word-hunt.md`. Checkers rules and bots: `docs/checkers.md`. Sea Battle rules, hidden fleets and bots: `docs/sea-battle.md`. Sudoku rules, generator and levels: `docs/sudoku.md`. Yatzy (house rules, real or drawn dice, one phone for several people) and bots: `docs/yatzy.md`. Amoebae (the online world, its server actor and snapshots): `docs/amoebae.md`.
+Bots (arena, Rust bot SDK): `docs/bots.md`. Word Hunt rules and word lists: `docs/word-hunt.md`. Checkers rules and bots: `docs/checkers.md`. Sea Battle rules, hidden fleets and bots: `docs/sea-battle.md`. Sudoku rules, generator and levels: `docs/sudoku.md`. Yatzy (house rules, real or drawn dice, one phone for several people) and bots: `docs/yatzy.md`. Amoebae (the online world, its server actor and snapshots): `docs/amoebae.md`.
 Push notifications (FCM, Web Push): `docs/push-notifications.md`. Localization (English, Russian): `docs/localization.md`.
 Known gaps left for later: `docs/tech_debt.md`.
 
@@ -19,6 +19,9 @@ Known gaps left for later: `docs/tech_debt.md`.
   `bots/`, `tests/` (see `docs/adding-a-game.md`).
 - `crates/worlds/amoebae` (`mg-amoebae`) — the Amoebae world simulation and its bots; the server
   runs it in a task of its own (`docs/amoebae.md`).
+- `crates/lab/tictactoe` (`mg-tictactoe-lab`), `ml/tictactoe` — TicTacToe bots that learned to play
+  and their trainers (Python with type hints, PyTorch). Only the arena plays them, so floats are
+  fine there (`docs/bots.md`).
 - `proto/` — wire contract (protobuf; JSON mapping on the WebSocket, binary in replay files).
 - `client/` — Vue 3 + Pinia + Tailwind; `client/android` — Capacitor app.
 - `deploy.sh`, `deploy/` — production deploy (`./deploy.sh`, see `docs/deploy.md`). Deploy right

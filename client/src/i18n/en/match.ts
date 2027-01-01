@@ -103,6 +103,8 @@ export const match = {
     addPerson: "Add a player on this device",
     nameOf: (number: number) => `Name of player ${number}`,
     watching: "Watching:",
+    aboutBots: "How do the bots differ?",
+    botDownloadFailed: "The bot could not be downloaded: check the connection and try again",
   },
   form: {
     moreOptions: "More options",

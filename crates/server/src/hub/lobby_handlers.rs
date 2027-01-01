@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use mg_core::PlayerSpec;
 use mg_protocol::proto;
 use mg_protocol::proto::server_message::Message;
-use mg_registry::{CreateError, GameKind, create_mirror, validate_bot_kind};
+use mg_registry::{CreateError, GameKind, create_mirror, validate_bot};
 use tokio::time::Instant;
 
 use super::hub::Hub;
@@ -459,7 +459,7 @@ impl Hub {
                 "bot kind is required",
             );
         };
-        if let Err(error) = validate_bot_kind(lobby.kind, &bot_kind) {
+        if let Err(error) = validate_bot(&lobby.settings, &bot_kind) {
             return self.reject(
                 session,
                 request_id,

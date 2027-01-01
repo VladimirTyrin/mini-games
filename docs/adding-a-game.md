@@ -164,13 +164,15 @@ the registry entry from `no_bots` to `bots`. A bot must return a legal move on i
 
 ## 5. UI (`client/src/games/<game>`)
 
-- `index.ts` — title, icon, tagline, `describeSettings`, `botLabel`, `controls` (a keyboard and a touch hint),
+- `index.ts` — title, icon, tagline, `describeSettings`, `botLabel`, `botNote` (a phrase
+  on how a bot plays, for a game with bots; no jargon), `controls` (a keyboard and a touch hint),
   `Help` and optionally `describeEnd` (why the match ended, shown with the result). Every text
   comes from the game's dictionary, `t.games.<game>` (getters for the plugin's own fields, so
   they follow a language switch).
-- Optional plugin fields: `takesBots(settings)` when some settings leave no place for bots;
-  `sharesDevice` when several people may play on one device: the board then acts for every seat in
-  `controller.seatsHere` (Yatzy). `useResultPlace` lets a board show the result beside the field
+- Bots that cannot play with some settings: `HasBots::can_bot_play` in the game crate; the setup
+  screens then do not offer them, and the server refuses them.
+- Optional plugin fields: `sharesDevice` when several people may play on one device: the board
+  then acts for every seat in `controller.seatsHere` (Yatzy). `useResultPlace` lets a board show the result beside the field
   instead of over it.
 - Texts — `client/src/i18n/en/games/<game>.ts` and `ru/games/<game>.ts`, added to `games` in
   both `index.ts` under the plugin's `settingsCase`; the game's proto `<Game>Refusal`, if it has

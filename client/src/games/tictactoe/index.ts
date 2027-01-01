@@ -1,5 +1,6 @@
 import type { GamePlugin } from "../game-plugin";
 import { t } from "@/i18n";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { TicTacToeBotKind, TicTacToeFirstPlayerMode } from "@/proto/minigames/v2/tictactoe_pb";
 
 import { narrowScreenSettings } from "./board-presets";
@@ -17,6 +18,20 @@ function firstMoveLabel(mode: TicTacToeFirstPlayerMode): string {
       return t.games.tictactoe.facts.guestStarts;
     default:
       return t.games.tictactoe.facts.randomStart;
+  }
+}
+
+/** The bot's key in the texts. */
+function botKey(kind: BotKind): keyof typeof t.games.tictactoe.bots {
+  switch (kind.game.value) {
+    case TicTacToeBotKind.MINIMAX:
+      return "minimax";
+    case TicTacToeBotKind.STRONG:
+      return "strong";
+    case TicTacToeBotKind.INTUITION:
+      return "intuition";
+    default:
+      return "random";
   }
 }
 
@@ -43,12 +58,8 @@ export const tictactoePlugin: GamePlugin = {
       firstMoveLabel(value.firstPlayer),
     ];
   },
-  botLabel(kind) {
-    if (kind.game.case !== "tictactoe") return t.common.bot;
-    return kind.game.value === TicTacToeBotKind.MINIMAX
-      ? t.games.tictactoe.bots.minimax
-      : t.games.tictactoe.bots.random;
-  },
+  botLabel: (kind) => t.games.tictactoe.bots[botKey(kind)],
+  botNote: (kind) => t.games.tictactoe.botNotes[botKey(kind)],
   controls: {
     get keyboard() {
       return t.games.tictactoe.controls.keyboard;

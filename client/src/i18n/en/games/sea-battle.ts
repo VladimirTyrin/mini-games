@@ -3,6 +3,11 @@ export const seaBattle = {
   tagline: "Find and sink the hidden fleet",
   facts: { classicRules: "classic rules" },
   bots: { easy: "Easy bot", medium: "Medium bot", hard: "Hard bot" },
+  botNotes: {
+    easy: "Fires at random and often leaves a hit ship unfinished",
+    medium: "Finishes off hit ships and searches the sea in order",
+    hard: "Fires where a ship is most likely to be and hides its own fleet better",
+  },
   controls: {
     keyboard: "Click cells to place your fleet, then click the other sea to fire",
     touch: "Tap cells to place your fleet, then tap the other sea to fire",

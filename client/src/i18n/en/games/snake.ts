@@ -13,6 +13,13 @@ export const snake = {
     strong: "Strong bot",
     efficient: "Efficient bot",
   },
+  /** What sets a bot apart, for the setup screen: short and without jargon. */
+  botNotes: {
+    random: "Wanders about and only tries not to crash",
+    careful: "Goes for the food but keeps clear of other snakes and tight spots",
+    strong: "The strongest: thinks ahead and crowds its rivals out",
+    efficient: "Rushes to the nearest food and often ends up trapped",
+  },
   controls: {
     keyboard: "Arrow keys or WASD to turn",
     touch: "Swipe on the field or tap the arrows to turn · Tap with two fingers to pause",
