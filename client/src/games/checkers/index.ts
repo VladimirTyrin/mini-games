@@ -1,5 +1,6 @@
 import { t } from "@/i18n";
 import type { GamePlugin } from "../game-plugin";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import {
   CheckersBotKind,
   CheckersCaptureRule,
@@ -24,21 +25,6 @@ function whiteLabel(white: CheckersWhitePlayer): string {
   }
 }
 
-function botLabel(kind: CheckersBotKind): string {
-  switch (kind) {
-    case CheckersBotKind.EASY:
-      return t.games.checkers.bots.easy;
-    case CheckersBotKind.MEDIUM:
-      return t.games.checkers.bots.medium;
-    case CheckersBotKind.HARD:
-      return t.games.checkers.bots.hard;
-    case CheckersBotKind.MASTER:
-      return t.games.checkers.bots.master;
-    default:
-      return t.common.bot;
-  }
-}
-
 /** Why the game ended, shown with the result. */
 export function endReason(reason: CheckersEndReason): string | null {
   const texts = t.games.checkers.endReasons;
@@ -55,6 +41,20 @@ export function endReason(reason: CheckersEndReason): string | null {
       return texts.kingMoves;
     default:
       return null;
+  }
+}
+
+/** The bot's key in the texts. */
+function botKey(kind: BotKind): keyof typeof t.games.checkers.bots {
+  switch (kind.game.value) {
+    case CheckersBotKind.MEDIUM:
+      return "medium";
+    case CheckersBotKind.HARD:
+      return "hard";
+    case CheckersBotKind.MASTER:
+      return "master";
+    default:
+      return "easy";
   }
 }
 
@@ -79,9 +79,8 @@ export const checkersPlugin: GamePlugin = {
       ? [whiteLabel(whitePlayer), t.games.checkers.facts.capturesMayStop]
       : [whiteLabel(whitePlayer)];
   },
-  botLabel(kind) {
-    return kind.game.case === "checkers" ? botLabel(kind.game.value) : t.common.bot;
-  },
+  botLabel: (kind) => t.games.checkers.bots[botKey(kind)],
+  botNote: (kind) => t.games.checkers.botNotes[botKey(kind)],
   controls: {
     get keyboard() {
       return t.games.checkers.controls.keyboard;

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 
 import Avatar from "@/components/Avatar.vue";
+import BotGuide from "@/components/BotGuide.vue";
 import type { GamePlugin } from "@/games/game-plugin";
 import { t } from "@/i18n";
 import type { BotKind } from "@/proto/minigames/v2/game_pb";
@@ -192,6 +193,7 @@ function remove(index: number): void {
     >
       + {{ plugin.sharesDevice ? t.match.opponents.addBot : t.match.opponents.add }}
     </button>
+    <BotGuide v-if="hasChoice" :plugin="plugin" :bots="available" />
     <p v-if="watching" class="pt-1 text-xs text-gray-400">
       {{ t.match.opponents.watching }} {{ me.name }} <span class="text-sky-300">({{ t.common.you }})</span>
     </p>

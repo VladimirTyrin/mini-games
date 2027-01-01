@@ -18,8 +18,8 @@ class Positions:
 
     stones: Tensor  # (n, 225) uint8
     result: Tensor  # (n,) float: 1 the side to move won, 0 it lost, 0.5 a draw
-    policy: Tensor  # (n, 8) int64 cells worth playing, padded with 0
-    policy_share: Tensor  # (n, 8) float share of each, 0 in the padding
+    policy: Tensor  # (n, top) int64 cells worth playing, padded with 0
+    policy_share: Tensor  # (n, top) float share of each, 0 in the padding
     game: Tensor  # (n,) int64 number of the game
 
     def __len__(self) -> int:
@@ -34,7 +34,7 @@ class Positions:
         return Positions(*(getattr(self, name)[index] for name in self.__dataclass_fields__))
 
 
-def read_games(paths: Sequence[Path], top: int = 8) -> Positions:
+def read_games(paths: Sequence[Path], top: int = 16) -> Positions:
     stones: list[np.ndarray] = []
     results: list[float] = []
     cells: list[list[int]] = []

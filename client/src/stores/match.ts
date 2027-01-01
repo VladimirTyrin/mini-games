@@ -94,7 +94,12 @@ export const useMatchStore = defineStore("match", () => {
         botKind: seat.bot ?? undefined,
       })),
     });
-    run(new LocalMatchSource(header, seatsHere));
+    const source = new LocalMatchSource(header, seatsHere);
+    source.on("botDownloadFailed", () => {
+      close();
+      toasts.show(t.match.opponents.botDownloadFailed, "error");
+    });
+    run(source);
   }
 
   // A local match counts in its series once it ends, and once only: its result may be set twice

@@ -16,7 +16,7 @@ path = "src/main.rs"
 mg-amoebae.workspace = true
 mg-core.workspace = true
 mg-protocol = { workspace = true, features = ["json"] }
-mg-registry.workspace = true
+mg-registry = { workspace = true, features = ["bundled-bots"] }
 aes-gcm = "0.11"
 axum.workspace = true
 clap.workspace = true

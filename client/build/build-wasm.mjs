@@ -2,7 +2,7 @@
 // Needs: rustup target wasm32-unknown-unknown, wasm-bindgen-cli (same version as the crate),
 // wasm-opt (binaryen).
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,6 +38,11 @@ if (process.env.MG_SKIP_WASM_OPT !== "1") {
     bindgenOut,
   ]);
 }
+// The network of TicTacToe's `intuition` bot: a file of its own, fetched when the bot first plays.
+copyFileSync(
+  resolve(repoRoot, "crates/games/tictactoe/models/intuition.bin"),
+  resolve(outDir, "intuition.bin"),
+);
 if (existsSync(bindgenOut)) {
   console.log(`mg_wasm_bg.wasm: ${(statSync(bindgenOut).size / 1024).toFixed(0)} KiB`);
 }

@@ -25,6 +25,8 @@ export interface MatchSourceEvents {
   resumed: { countdownMs: number };
   /** `null`: the authority aborted the match (no result, no replay). */
   ended: MatchResult | null;
+  /** Local matches only: a bot at the table needs a download that failed, so nothing will start. */
+  botDownloadFailed: null;
   /** Replays only: frames now come this many times as fast as the game's own tick. */
   rate: number;
   /** What this seat may see of the game's secret (its own fleet), whenever it changes. */

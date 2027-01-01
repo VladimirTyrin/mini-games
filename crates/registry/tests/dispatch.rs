@@ -2,7 +2,10 @@ use mg_core::{Clock, Game, GameSettings, HasBots, PlayerSpec, Slot, Viewer};
 use mg_numbers_match::NumbersMatch;
 use mg_protocol::{WireBots, WireGame, proto};
 use mg_puzzle2048::Puzzle2048;
-use mg_registry::{CreateError, GameKind, SeatSpec, SubmitError, create_authority, create_mirror};
+use mg_registry::{
+    CreateError, GameKind, SeatSpec, SubmitError, bot_kinds_for_settings, create_authority,
+    create_mirror, validate_bot,
+};
 use mg_snake::Snake;
 use mg_stack_attack::StackAttack;
 use mg_tictactoe::TicTacToe;
@@ -46,8 +49,8 @@ fn every_game_runs_through_the_registry() {
     run_frames(
         &default_settings::<TicTacToe>(),
         &[
-            SeatSpec::Bot(TicTacToe::bot_kind_to_wire(TicTacToe::BOT_KINDS[1])),
-            SeatSpec::Bot(TicTacToe::bot_kind_to_wire(TicTacToe::BOT_KINDS[1])),
+            SeatSpec::Bot(TicTacToe::bot_kind_to_wire(mg_tictactoe::BotKind::Random)),
+            SeatSpec::Bot(TicTacToe::bot_kind_to_wire(mg_tictactoe::BotKind::Random)),
         ],
         300,
     );
@@ -185,4 +188,32 @@ fn a_broken_setting_rule_is_named_for_the_wire() {
             )),
         })
     );
+}
+
+#[test]
+fn a_bot_is_offered_only_where_it_can_play() {
+    let intuition = TicTacToe::bot_kind_to_wire(mg_tictactoe::BotKind::Intuition);
+    let five_in_a_row = default_settings::<TicTacToe>();
+    assert!(
+        bot_kinds_for_settings(&five_in_a_row)
+            .unwrap()
+            .contains(&intuition)
+    );
+    assert!(validate_bot(&five_in_a_row, &intuition).is_ok());
+
+    let mut four_in_a_row = five_in_a_row;
+    if let Some(proto::game_settings::Game::Tictactoe(tictactoe)) = &mut four_in_a_row.game {
+        tictactoe.win_count = 4;
+    }
+    let others = bot_kinds_for_settings(&four_in_a_row).unwrap();
+    assert!(!others.is_empty() && !others.contains(&intuition));
+    assert!(matches!(
+        validate_bot(&four_in_a_row, &intuition),
+        Err(CreateError::BotCannotPlay)
+    ));
+    let seats = [SeatSpec::Human, SeatSpec::Bot(intuition)];
+    assert!(matches!(
+        create_authority(&four_in_a_row, &seats, 1),
+        Err(CreateError::BotCannotPlay)
+    ));
 }

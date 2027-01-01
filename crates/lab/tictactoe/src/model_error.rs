@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use mg_tictactoe::WrongWeightCount;
 
 #[derive(Debug, thiserror::Error)]
@@ -6,4 +8,10 @@ pub enum ModelError {
     NetSize { expected: usize, found: usize },
     #[error("the pattern weights do not fit: {0:?}")]
     LineWeights(WrongWeightCount),
+    #[error("cannot read the network {}: {source}", path.display())]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
 }

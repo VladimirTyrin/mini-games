@@ -80,14 +80,34 @@ macro_rules! bot_kinds_for {
     };
 }
 
-macro_rules! validate_bot_kind_for {
-    (bots, $game:path, $bot:expr, $kind:expr) => {{
+macro_rules! bot_kinds_for_settings {
+    (bots, $game:path, $settings:expr) => {{
+        use mg_core::HasBots;
         use mg_protocol::WireBots;
-        <$game>::bot_kind_from_wire($bot)
-            .map(|_| ())
-            .map_err(CreateError::from)
+        let settings = parse_settings::<$game>($settings)?;
+        <$game>::BOT_KINDS
+            .iter()
+            .filter(|kind| <$game>::can_bot_play(**kind, &settings))
+            .map(|kind| <$game>::bot_kind_to_wire(*kind))
+            .collect()
     }};
-    (no_bots, $game:path, $bot:expr, $kind:expr) => {
+    (no_bots, $game:path, $settings:expr) => {
+        Vec::new()
+    };
+}
+
+macro_rules! validate_bot_for {
+    (bots, $game:path, $settings:expr, $bot:expr, $kind:expr) => {{
+        use mg_core::HasBots;
+        use mg_protocol::WireBots;
+        let settings = parse_settings::<$game>($settings)?;
+        if <$game>::can_bot_play(<$game>::bot_kind_from_wire($bot)?, &settings) {
+            Ok(())
+        } else {
+            Err(CreateError::BotCannotPlay)
+        }
+    }};
+    (no_bots, $game:path, $settings:expr, $bot:expr, $kind:expr) => {
         Err(CreateError::NoBots($kind.info().name))
     };
 }
@@ -116,10 +136,14 @@ macro_rules! define_dispatch {
             }
         }
 
-        /// Checks that a bot kind belongs to `kind` and names an existing bot.
-        pub fn validate_bot_kind(kind: GameKind, bot: &proto::BotKind) -> Result<(), CreateError> {
+        /// Checks that `bot` is one of the game's and can play under `settings`.
+        pub fn validate_bot(
+            settings: &proto::GameSettings,
+            bot: &proto::BotKind,
+        ) -> Result<(), CreateError> {
+            let kind = GameKind::of_settings(settings)?;
             match kind {
-                $(GameKind::$kind => validate_bot_kind_for!($bots, $game, bot, kind),)*
+                $(GameKind::$kind => validate_bot_for!($bots, $game, settings, bot, kind),)*
             }
         }
 
@@ -130,11 +154,13 @@ macro_rules! define_dispatch {
             }
         }
 
-        /// Bots that are not offered to players yet; see [`mg_core::HasBots::UNLISTED_BOT_KINDS`].
-        pub fn unlisted_bot_kinds(kind: GameKind) -> Vec<proto::BotKind> {
-            match kind {
-                $(GameKind::$kind => bot_kinds_for!($bots, $game, UNLISTED_BOT_KINDS),)*
-            }
+        /// Those of [`bot_kinds`] that can play under `settings`.
+        pub fn bot_kinds_for_settings(
+            settings: &proto::GameSettings,
+        ) -> Result<Vec<proto::BotKind>, CreateError> {
+            Ok(match GameKind::of_settings(settings)? {
+                $(GameKind::$kind => bot_kinds_for_settings!($bots, $game, settings),)*
+            })
         }
 
         /// Bounds of the numeric settings as the game enforces them for `settings`, which may be

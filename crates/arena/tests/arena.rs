@@ -156,7 +156,7 @@ fn learned_bots_play_the_same_openings_as_the_built_in_ones() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        openings_of(&["intuition", "random"]),
+        openings_of(&["policy", "random"]),
         openings_of(&["random", "random"])
     );
 }
@@ -164,7 +164,7 @@ fn learned_bots_play_the_same_openings_as_the_built_in_ones() {
 #[test]
 fn a_replay_of_a_learned_bot_plays_to_its_end() {
     let dir = scratch_dir("arena-lab-replays");
-    let mut config = tictactoe_config(&["random", "intuition"], 2, 5, 2);
+    let mut config = tictactoe_config(&["random", "policy"], 2, 5, 2);
     config.settings = mg_registry::default_settings(GameKind::TicTacToe);
     config.replays = Some(dir.clone());
     let report = run_arena(&config).unwrap();
@@ -180,8 +180,34 @@ fn a_replay_of_a_learned_bot_plays_to_its_end() {
 }
 
 #[test]
+fn a_network_from_a_file_plays_like_the_same_one_built_in() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../lab/tictactoe/models/net.bin"
+    );
+    let moves_of = |bot: &str| {
+        let mut config = tictactoe_config(&[bot, "random"], 2, 5, 2);
+        config.settings = mg_registry::default_settings(GameKind::TicTacToe);
+        let report = run_arena(&config).unwrap();
+        let moves: Vec<_> = report
+            .history
+            .iter()
+            .map(|game| cells_of(&game.frames))
+            .collect();
+        (report.bots[0].bot.name.clone(), moves)
+    };
+    let (name, moves) = moves_of(&format!("policy@{file}"));
+    assert_eq!(name, "policy@net");
+    assert_eq!(moves, moves_of("policy").1);
+    assert!(matches!(
+        ArenaBot::find(GameKind::TicTacToe, &format!("lines@{file}")),
+        Err(ArenaError::BotWithoutNet(_))
+    ));
+}
+
+#[test]
 fn learned_bots_refuse_a_board_they_do_not_know() {
-    let config = tictactoe_config(&["intuition", "random"], 2, 5, 1);
+    let config = tictactoe_config(&["policy", "random"], 2, 5, 1);
     assert!(matches!(run_arena(&config), Err(ArenaError::LabBoard)));
 }
 
@@ -236,7 +262,7 @@ fn bad_names_and_foreign_settings_are_explained() {
     assert!(matches!(
         ArenaBot::find(tictactoe, "alphazero"),
         Err(ArenaError::UnknownBot { known, .. }) if known
-            == ["minimax", "random", "strong", "lines", "zero", "zero-long", "intuition"]
+            == ["minimax", "strong", "intuition", "random", "lines", "zero", "zero-long", "policy"]
     ));
     assert!(matches!(
         game_by_id("chess"),

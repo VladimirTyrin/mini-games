@@ -13,6 +13,10 @@ pub enum CreateError {
     Settings(#[from] SettingsError),
     #[error(transparent)]
     Setup(#[from] SetupError),
+    #[error("the bot cannot play under these settings")]
+    BotCannotPlay,
+    #[error("the bot's data is not loaded")]
+    BotNotLoaded,
     #[error("{0} has no built-in bots")]
     NoBots(&'static str),
 }

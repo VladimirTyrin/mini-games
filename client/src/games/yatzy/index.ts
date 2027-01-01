@@ -1,5 +1,6 @@
 import type { GamePlugin } from "../game-plugin";
 import { t } from "@/i18n";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { YatzyBotKind, YatzyDiceMode, YatzyEndReason } from "@/proto/minigames/v2/yatzy_pb";
 
 import { lastGame } from "./stats";
@@ -8,6 +9,18 @@ import HelpEn from "./YatzyHelp.en.vue";
 import HelpRu from "./YatzyHelp.ru.vue";
 import YatzyIcon from "./YatzyIcon.vue";
 import SettingsForm from "./YatzySettings.vue";
+
+/** The bot's key in the texts. */
+function botKey(kind: BotKind): keyof typeof t.games.yatzy.bots {
+  switch (kind.game.value) {
+    case YatzyBotKind.HARD:
+      return "hard";
+    case YatzyBotKind.MEDIUM:
+      return "medium";
+    default:
+      return "easy";
+  }
+}
 
 export const yatzyPlugin: GamePlugin = {
   id: "yatzy",
@@ -24,9 +37,6 @@ export const yatzyPlugin: GamePlugin = {
   Board,
   Help: { en: HelpEn, ru: HelpRu },
   sharesDevice: true,
-  // A bot has no hands for real dice.
-  takesBots: (settings) =>
-    settings.game.case === "yatzy" && settings.game.value.diceMode === YatzyDiceMode.THROW_HERE,
   describeSettings(settings) {
     if (settings.game.case !== "yatzy") return [];
     const facts = t.games.yatzy.facts;
@@ -39,18 +49,8 @@ export const yatzyPlugin: GamePlugin = {
         return [facts.writePoints];
     }
   },
-  botLabel(kind) {
-    if (kind.game.case !== "yatzy") return t.common.bot;
-    const bots = t.games.yatzy.bots;
-    switch (kind.game.value) {
-      case YatzyBotKind.HARD:
-        return bots.hard;
-      case YatzyBotKind.MEDIUM:
-        return bots.medium;
-      default:
-        return bots.easy;
-    }
-  },
+  botLabel: (kind) => t.games.yatzy.bots[botKey(kind)],
+  botNote: (kind) => t.games.yatzy.botNotes[botKey(kind)],
   controls: {
     get keyboard() {
       return t.games.yatzy.controls.keyboard;

@@ -1,5 +1,7 @@
+use std::path::PathBuf;
+
 use mg_protocol::proto;
-use mg_registry::{GameKind, bot_kinds, unlisted_bot_kinds};
+use mg_registry::{GameKind, bot_kinds};
 
 use crate::arena_error::ArenaError;
 use crate::lab_bot::LabBot;
@@ -16,7 +18,11 @@ pub enum BotSource {
     /// Comes with the game.
     BuiltIn(proto::BotKind),
     /// Learned to play and is known to the arena only.
-    Lab(LabBot),
+    Lab {
+        bot: LabBot,
+        /// Its network, when not the bot's own: to compare networks.
+        net: Option<PathBuf>,
+    },
 }
 
 impl ArenaBot {
@@ -24,7 +30,6 @@ impl ArenaBot {
     pub fn all(game: GameKind) -> Vec<ArenaBot> {
         bot_kinds(game)
             .into_iter()
-            .chain(unlisted_bot_kinds(game))
             .filter_map(|kind| {
                 let name = short_name(&kind)?;
                 Some(ArenaBot {
@@ -34,12 +39,35 @@ impl ArenaBot {
             })
             .chain(LabBot::all(game).iter().map(|&bot| ArenaBot {
                 name: bot.name().to_owned(),
-                source: BotSource::Lab(bot),
+                source: BotSource::Lab { bot, net: None },
             }))
             .collect()
     }
 
+    /// `zero@net.bin` is the bot `zero` with the network in that file.
     pub fn find(game: GameKind, name: &str) -> Result<ArenaBot, ArenaError> {
+        let Some((name, file)) = name.split_once('@') else {
+            return Self::find_by_name(game, name);
+        };
+        let found = Self::find_by_name(game, name)?;
+        let BotSource::Lab { bot, .. } = found.source else {
+            return Err(ArenaError::BotWithoutNet(found.name));
+        };
+        if !bot.has_net() {
+            return Err(ArenaError::BotWithoutNet(found.name));
+        }
+        let file = PathBuf::from(file);
+        let label = file.file_stem().unwrap_or(file.as_os_str());
+        Ok(ArenaBot {
+            name: format!("{}@{}", found.name, label.to_string_lossy()),
+            source: BotSource::Lab {
+                bot,
+                net: Some(file),
+            },
+        })
+    }
+
+    fn find_by_name(game: GameKind, name: &str) -> Result<ArenaBot, ArenaError> {
         let mut bots = Self::all(game);
         let found = bots
             .iter()
@@ -58,7 +86,7 @@ impl ArenaBot {
     pub fn built_in_kind(&self) -> Result<proto::BotKind, ArenaError> {
         match self.source {
             BotSource::BuiltIn(kind) => Ok(kind),
-            BotSource::Lab(_) => Err(ArenaError::ArenaOnlyBot(self.name.clone())),
+            BotSource::Lab { .. } => Err(ArenaError::ArenaOnlyBot(self.name.clone())),
         }
     }
 }

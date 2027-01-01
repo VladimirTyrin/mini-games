@@ -46,6 +46,11 @@ export const yatzy = {
     throwHere: "dice in the app",
   },
   bots: { easy: "Easy bot", medium: "Medium bot", hard: "Hard bot" },
+  botNotes: {
+    easy: "Often writes points in the wrong line: about 200 points a game",
+    medium: "Takes the most it can each turn without planning ahead: about 260 points",
+    hard: "Plans ahead and goes for the bonus: about 300 points",
+  },
   controls: {
     keyboard: "Arrows pick a line, Enter writes, Z undoes · dice in the app: Space throws, 1–5 keep a die",
     touch: "Tap a line to write it",

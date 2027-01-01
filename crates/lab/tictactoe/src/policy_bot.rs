@@ -9,17 +9,17 @@ use crate::{CELLS, place};
 /// Plays the move the net likes best at first sight: no search and no rules of thumb, so what it
 /// plays is all the net has learned.
 #[derive(Clone, Debug)]
-pub struct IntuitionBot {
+pub struct PolicyBot {
     net: Arc<Net>,
 }
 
-impl IntuitionBot {
+impl PolicyBot {
     pub fn new(net: Arc<Net>) -> Self {
         Self { net }
     }
 }
 
-impl Bot<TicTacToe> for IntuitionBot {
+impl Bot<TicTacToe> for PolicyBot {
     fn decide(
         &mut self,
         game: &TicTacToe,

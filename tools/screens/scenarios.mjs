@@ -161,6 +161,21 @@ export const SCENARIOS = [
     reached: present('[data-testid="add-bot"]'),
   },
   {
+    // What sets the bots apart, unfolded.
+    id: "lobby-bots",
+    route: "/online",
+    needsServer: true,
+    steps: [
+      ...signInAsGuest,
+      waitFor('[data-testid="create-lobby"]'),
+      click("create-lobby"),
+      waitFor('[data-testid="bot-guide"]'),
+      click("bot-guide"),
+      wait(300),
+    ],
+    reached: present("details[open]"),
+  },
+  {
     // A direct link opened by someone not signed in: what the game is, and sign in to play.
     id: "world-link",
     route: "/worlds/amoebae",
@@ -250,6 +265,13 @@ export const SCENARIOS = [
     inGame: true,
     steps: GAME_STARTS[game],
     reached: absent('[data-testid="play"]'),
+  })),
+  // What sets the bots apart, unfolded.
+  ...["snake", "tictactoe", "checkers", "sea_battle"].map((game) => ({
+    id: `setup-${game}-bots`,
+    route: `/play/${game}`,
+    steps: [wait(800), click("bot-guide"), wait(200)],
+    reached: present("details[open]"),
   })),
   {
     id: "sea_battle-placing",

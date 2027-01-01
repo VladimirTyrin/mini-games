@@ -143,6 +143,7 @@ impl WireBots for TicTacToe {
             Ok(TicTacToeBotKind::Minimax) => Ok(BotKind::Minimax),
             Ok(TicTacToeBotKind::Random) => Ok(BotKind::Random),
             Ok(TicTacToeBotKind::Strong) => Ok(BotKind::Strong),
+            Ok(TicTacToeBotKind::Intuition) => Ok(BotKind::Intuition),
             Ok(TicTacToeBotKind::Unspecified) => Err(WireError::Missing("bot_kind")),
             Err(_) => Err(WireError::UnknownEnumValue("bot_kind")),
         }
@@ -153,6 +154,7 @@ impl WireBots for TicTacToe {
             BotKind::Minimax => TicTacToeBotKind::Minimax,
             BotKind::Random => TicTacToeBotKind::Random,
             BotKind::Strong => TicTacToeBotKind::Strong,
+            BotKind::Intuition => TicTacToeBotKind::Intuition,
         };
         proto::BotKind {
             game: Some(proto::bot_kind::Game::Tictactoe(kind.into())),

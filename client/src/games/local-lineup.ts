@@ -1,6 +1,6 @@
-import { equals } from "@bufbuild/protobuf";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 
-import { type BotKind, BotKindSchema } from "@/proto/minigames/v2/game_pb";
+import { findBot } from "./find-bot";
 
 /** Who plays a local match: the people on this device (nobody when watching) and the bots. */
 export interface LocalLineup {
@@ -35,7 +35,7 @@ export function restoreLineup(saved: LocalLineup | null, limits: LineupLimits): 
   const people = saved.people.slice(0, limits.maxPlayers - 1);
   const peopleSeats = saved.watching ? 0 : 1 + people.length;
   const bots = saved.bots
-    .map((bot) => limits.available.find((kind) => equals(BotKindSchema, kind, bot)))
+    .map((bot) => findBot(limits.available, bot))
     .filter((bot): bot is BotKind => bot !== undefined)
     .slice(0, Math.max(0, limits.maxPlayers - peopleSeats));
   const players = peopleSeats + bots.length;

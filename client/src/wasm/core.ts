@@ -78,8 +78,18 @@ export function defaultSettings(gameId: string): GameSettings {
   return fromBinary(GameSettingsSchema, wasm.defaultSettings(gameId));
 }
 
+/** Every bot of the game. */
 export function botKinds(gameId: string): BotKind[] {
-  const reader = new BinaryReader(wasm.botKinds(gameId));
+  return decodeBotKinds(wasm.botKinds(gameId));
+}
+
+/** The game's bots that can play with these settings (Yatzy's have no hands for real dice). */
+export function botKindsForSettings(settings: GameSettings): BotKind[] {
+  return decodeBotKinds(wasm.botKindsForSettings(toBinary(GameSettingsSchema, settings)));
+}
+
+function decodeBotKinds(bytes: Uint8Array): BotKind[] {
+  const reader = new BinaryReader(bytes);
   const kinds: BotKind[] = [];
   while (reader.pos < reader.len) {
     kinds.push(fromBinary(BotKindSchema, reader.bytes()));

@@ -70,6 +70,17 @@ export default defineConfig({
             // Keyed by build (word-lists.ts): two languages, plus the previous build's pair.
             options: { cacheName: "word-lists", expiration: { maxEntries: 4 } },
           },
+          // A bot's network loads when the bot first plays. Its name has the hash of its contents:
+          // the copy kept here is good until the network changes, whatever else a release brings.
+          {
+            urlPattern: ({ url }) => /\/assets\/intuition-[^/]+\.bin$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "bot-networks",
+              expiration: { maxEntries: 1 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
         ],
       },
     }),

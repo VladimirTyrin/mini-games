@@ -5,7 +5,7 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 | What | Where | Rules from |
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
-| Learned bots for TicTacToe (`lines`, `zero`, `intuition`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
+| Learned bots for TicTacToe (`lines`, `zero`, `policy`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
 
@@ -38,7 +38,7 @@ average length: 28.4 ticks
 - `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
   for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
 - `--bots` lists one bot per seat (names: the game's bot kinds and its learned bots, e.g.
-  `minimax`, `random`, `strong` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
@@ -68,9 +68,7 @@ average length: 28.4 ticks
 ## TicTacToe's `strong` bot
 
 `crates/games/tictactoe/src/bots/strong`. It thinks as long as `minimax` (`STRONG_BOT_BUDGET`,
-under 100 ms a move in a native release build) and is not offered to players yet: a bot listed in
-`HasBots::UNLISTED_BOT_KINDS` can be played by the arena and by name on the wire, but the setup
-screens do not show it. To release it, move it to `BOT_KINDS`.
+under 100 ms a move in a native release build).
 
 - `ThreatBoard` keeps, for every cell and side, how many windows (places for a winning line) a
   mark there would complete or leave one or two marks short, updated with every move. The
@@ -88,6 +86,29 @@ player, where the opening favours the first. Eight times the budget raised its s
 the second player from about 65 % to 77 %, so a better evaluation is likely to help more than
 speed.
 
+## TicTacToe's `intuition` bot
+
+`crates/games/tictactoe/src/bots/intuition`. It plays what a small neural network likes at first
+sight, without looking ahead: 2 ms a move natively, about 7 ms in WASM on a laptop. It needs no
+graphics card: only training does.
+
+- The network (`models/intuition.bin`, 213 KB) is the policy part of `zero`'s (below) in whole
+  numbers, a byte per weight. So it plays the same everywhere, and a game crate stays free of
+  floats. `ml/tictactoe/quantize.py` makes it. `policy` in the arena is the same network before
+  rounding: 400 games gave `intuition` 46 % ± 4.9 against it.
+- What it does see for itself is a line to complete, its own or the other side's.
+- It picks at random among the cells the network finds at least half as likely as its favourite,
+  so its games do not repeat.
+- It plays only five in a row (`HasBots::can_bot_play`), on a board of any size, though it was
+  trained on 15×15.
+
+The server and the arena have the network built in (`bundled-bots` of `mg-registry`). The browser
+fetches it when a match with the bot starts (`local-authority.worker.ts`): `HasBots::is_bot_loaded`
+is false until then, and such a match is refused. The file's name has the hash of its contents.
+The browser and the service worker (`bot-networks` in `vite.config.ts`) keep it, so it also plays
+offline, and a release downloads it again only when the network changed. The Android app has it in
+its bundle.
+
 ## TicTacToe bots that learned to play
 
 `crates/lab/tictactoe` holds them with their trained models (`models/`), `ml/tictactoe` the
@@ -103,22 +124,24 @@ cargo run --release -p mg-arena -- --game tictactoe --bots zero-long,strong --ga
 | `lines` | the search of `strong` with a learned evaluation: a weight for each of the 16,384 patterns of seven cells in a line | as `strong` |
 | `zero` | tree search guided by a neural network, as in AlphaZero (`TreeSearch`), 100 visits | about 0.1 s |
 | `zero-long` | the same with 800 visits | about 0.8 s |
-| `intuition` | the move the network likes best, no search at all | 1–3 ms |
+| `policy` | the move the network likes best, no search at all: `intuition` before rounding | 1–3 ms |
 
 Random openings of two moves a side, every opening from both seats:
 
 | Match | Games | Score of the first | Openings won, shared, lost |
 |-------|------:|--------------------|----------------------------|
-| `zero-long` – `strong` | 100 | 60 % ± 9.4 | 13, 34, 3 |
-| `zero` – `strong` | 200 | 45 % ± 6.8 | 9, 73, 18 |
+| `zero-long` – `strong` | 100 | 66 % ± 9.2 | 17, 32, 1 |
+| `zero` – `strong` | 200 | 56 % ± 6.8 | 19, 76, 5 |
 | `lines` – `strong` | 200 | 46 % ± 6.8 | 6, 79, 15 |
-| `intuition` – `strong` | 300 | 17 % ± 4.3 | 0, 52, 98 |
-| `zero` – `minimax` | 100 | 75 % ± 8.4 | 25, 25, 0 |
+| `intuition` – `strong` | 400 | 28 % ± 4.4 | 6, 98, 96 |
+| `zero` – `minimax` | 100 | 81 % ± 7.6 | 31, 19, 0 |
 | `lines` – `minimax` | 100 | 77 % ± 8.2 | 27, 23, 0 |
-| `intuition` – `minimax` | 200 | 58 % ± 6.8 | 23, 71, 6 |
+| `intuition` – `minimax` | 200 | 67 % ± 6.5 | 38, 59, 3 |
 
-So at about equal time the hand-made evaluation of `strong` still holds. The network beats it with some
-twenty times more time, and beats `minimax` without searching at all.
+So the network with a tree search beats `strong`, though it takes some three times longer over a
+move, and beats `minimax` without searching at all. Six rounds of play with itself (24,000 games,
+about 45 minutes) did that: taught by the games of `strong` alone, `zero` scored 45 % against it
+and `intuition` 17 %.
 
 The network is small (215,506 weights, five residual blocks of 48 channels) and runs on the
 processor, about 1 ms per position. It says how promising every cell is and who is likely to
@@ -143,12 +166,27 @@ cp net.bin crates/lab/tictactoe/models/net.bin
 - Games start with 1–6 random moves, and 4 % of the later ones are random too, so the bots also
   learn positions a good player would not get into. The trainers hold out every twentieth game and
   print how well they do on those.
-- `tictactoe-selfplay --net-visits N` makes the current network play itself through the tree
-  search; `train_net.py --resume net.pt` goes on from a checkpoint with such games.
-  The model in the repository had one such round: 1,000 games of 160 visits, then a minute of
-  training on them and on 2,000 games of `strong` (`--minutes 1 --rate 3e-4`). Whether it helped
-  is within the noise (`zero` against `strong`: 43 % before, 45 % after, ± 6.8).
-- The shape of the network is written twice, in `train_net.py` and in `net.rs`; a file of another
+- `improve.py` takes it from there: the network plays itself through the tree search, learns from
+  where the search went and who won, and plays again. `tictactoe-selfplay` runs a thousand games
+  side by side and has `judge.py` judge their positions together on the card, 86,000 a second
+  on an RTX 5080 Laptop:
+
+  ```bash
+  cargo build --release -p mg-tictactoe-lab
+  python ml/tictactoe/improve.py net.pt --selfplay target/release/tictactoe-selfplay \
+      --work-dir rounds --old-games strong.bin --rounds 6
+  ```
+- `zero@rounds/net6.bin` in the arena's `--bots` is `zero` with that network, so networks can play
+  each other (`policy` and `zero-long` take one too).
+- A new network goes into the game with
+
+  ```bash
+  python ml/tictactoe/quantize.py net.pt strong.bin --out crates/games/tictactoe/models/intuition.bin
+  ```
+
+  The games show it how large the numbers inside the network get. Then play `intuition,policy` in the
+  arena, and `the_network_in_the_game_is_the_trained_one` checks that both files are of one network.
+- The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
   size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)

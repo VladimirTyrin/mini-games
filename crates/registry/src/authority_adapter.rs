@@ -169,6 +169,12 @@ pub(crate) fn with_bots<G: WireBots>(
             SeatSpec::BotAfterOpening { bot, opening } => (bot, Some(opening)),
         };
         let bot_kind = G::bot_kind_from_wire(wire_kind)?;
+        if !<G as HasBots>::can_bot_play(bot_kind, &settings) {
+            return Err(CreateError::BotCannotPlay);
+        }
+        if !<G as HasBots>::is_bot_loaded(bot_kind) {
+            return Err(CreateError::BotNotLoaded);
+        }
         let mut bot: Box<dyn Bot<G>> = <G as HasBots>::make_bot(bot_kind);
         if let Some(opening) = opening {
             let opening_kind = G::bot_kind_from_wire(&opening.bot)?;

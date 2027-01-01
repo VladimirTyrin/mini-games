@@ -1,5 +1,6 @@
 mod bots;
 mod conformance;
+mod intuition_bot;
 mod rules;
 mod strong_bot;
 mod timing;

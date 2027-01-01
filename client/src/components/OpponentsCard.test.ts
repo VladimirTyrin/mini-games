@@ -8,7 +8,7 @@ import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import OpponentsCard from "./OpponentsCard.vue";
 
 const bot = { game: { case: "tictactoe", value: 1 } } as unknown as BotKind;
-const plugin = { botLabel: () => "Bot" } as unknown as GamePlugin;
+const plugin = { botLabel: () => "Bot", botNote: () => "Plays" } as unknown as GamePlugin;
 
 describe("OpponentsCard", () => {
   beforeEach(() => setActivePinia(createPinia()));

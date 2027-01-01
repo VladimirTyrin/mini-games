@@ -7,6 +7,8 @@ export type ToWorker =
       seedLow: number;
       /** Seats whose secrets a spectator is shown; 0 when the person here plays. */
       watchedSeats: number;
+      /** A seat is TicTacToe's `intuition` bot, whose network is a download of its own. */
+      needsIntuitionNet: boolean;
     }
   | { type: "submit"; requestId: number; slot: number; command: Uint8Array }
   | { type: "submitSecret"; requestId: number; slot: number; command: Uint8Array }
@@ -26,4 +28,6 @@ export type FromWorker =
   | { type: "rejected"; requestId: number; refusal: Uint8Array }
   | { type: "replay"; requestId: number; replay: Uint8Array | null }
   | { type: "ended" }
+  /** The network of a bot at the table did not download; the match cannot start. */
+  | { type: "botDownloadFailed"; message: string }
   | { type: "failed"; message: string };

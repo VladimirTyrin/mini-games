@@ -49,7 +49,7 @@ fn header(
             }),
             bot_kind: match bot.source {
                 BotSource::BuiltIn(kind) => Some(kind),
-                BotSource::Lab(_) => None,
+                BotSource::Lab { .. } => None,
             },
         })
         .collect();

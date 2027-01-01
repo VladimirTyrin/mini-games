@@ -82,6 +82,13 @@ def symmetric(board: Tensor, kind: int) -> Tensor:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("games", nargs="+", type=Path)
+    parser.add_argument(
+        "--old-games",
+        nargs="+",
+        type=Path,
+        default=[],
+        help="games of a weaker player, a quarter of what is trained on",
+    )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--resume", type=Path, help="a checkpoint (.pt) to go on from")
     parser.add_argument("--minutes", type=float, default=8)
@@ -98,7 +105,12 @@ def main() -> None:
         target.scatter_add_(1, part.policy, part.policy_share)
         return part.stones.cuda(), target.half().cuda(), part.result.cuda()
 
-    stones, targets, results = to_gpu(train)
+    pools = [to_gpu(train)]
+    batch = 1024
+    shares = [batch]
+    if options.old_games:
+        pools.append(to_gpu(read_games(options.old_games)))
+        shares = [batch * 3 // 4, batch // 4]
     test_stones, test_targets, test_results = to_gpu(test)
 
     net = Net().cuda()
@@ -110,31 +122,34 @@ def main() -> None:
     def policy_loss(logits: Tensor, target: Tensor) -> Tensor:
         return -(target * torch.log_softmax(logits, 1)).sum(1).mean()
 
-    batch = 1024
+    def draw() -> list[Tensor]:
+        """Stones, policy targets and results of a random batch."""
+        parts: list[list[Tensor]] = []
+        for pool, share in zip(pools, shares, strict=True):
+            index = torch.randint(len(pool[0]), (share,), device="cuda")
+            parts.append([tensor[index] for tensor in pool])
+        return [torch.cat(tensors) for tensors in zip(*parts, strict=True)]
+
     started = time.time()
     step = 0
-    done = 0.0
-    while done < 1:
-        for index in torch.randperm(len(stones), device="cuda").split(batch):
-            done = (time.time() - started) / (60 * options.minutes)
-            if done >= 1:
-                break
-            # One cycle by the clock: a short warm-up, then a cosine down to nothing.
-            rate = min(1, done * 20) * 0.5 * (1 + np.cos(np.pi * done))
-            for group in optimizer.param_groups:
-                group["lr"] = options.rate * rate
-            kind = step % 8
-            planes = symmetric(planes_of(stones[index]), kind)
-            target = symmetric(targets[index].float().view(-1, SIDE, SIDE), kind).flatten(1)
-            with torch.autocast("cuda", dtype=torch.bfloat16):
-                policy, value = net(planes)
-            loss = policy_loss(policy.float(), target) + value_loss(value.float(), results[index])
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            step += 1
-            if step % 2000 == 0:
-                print(f"step {step}, {done:.0%}: loss {loss.item():.3f}", flush=True)
+    while (done := (time.time() - started) / (60 * options.minutes)) < 1:
+        stones, targets, results = draw()
+        # One cycle by the clock: a short warm-up, then a cosine down to nothing.
+        rate = min(1, done * 20) * 0.5 * (1 + np.cos(np.pi * done))
+        for group in optimizer.param_groups:
+            group["lr"] = options.rate * rate
+        kind = step % 8
+        planes = symmetric(planes_of(stones), kind)
+        target = symmetric(targets.float().view(-1, SIDE, SIDE), kind).flatten(1)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            policy, value = net(planes)
+        loss = policy_loss(policy.float(), target) + value_loss(value.float(), results)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        step += 1
+        if step % 2000 == 0:
+            print(f"step {step}, {done:.0%}: loss {loss.item():.3f}", flush=True)
 
     net.eval()
     with torch.no_grad():

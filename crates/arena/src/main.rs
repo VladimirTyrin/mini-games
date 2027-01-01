@@ -17,7 +17,8 @@ struct Cli {
     /// Game id: snake, tictactoe, ...
     #[arg(long)]
     game: String,
-    /// One bot per seat, e.g. `minimax,random`; they change seats from game to game.
+    /// One bot per seat, e.g. `minimax,random`; they change seats from game to game. A bot with
+    /// a network can play with another one from a file: `zero@net.bin`.
     #[arg(long, value_delimiter = ',', required = true)]
     bots: Vec<String>,
     #[arg(long, default_value_t = 100)]

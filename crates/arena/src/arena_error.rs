@@ -17,6 +17,8 @@ pub enum ArenaError {
     },
     #[error("`{0}` is a learned bot: only the arena plays it")]
     ArenaOnlyBot(String),
+    #[error("`{0}` has no network to replace")]
+    BotWithoutNet(String),
     #[error("settings are not valid protobuf JSON of GameSettings: {0}")]
     SettingsJson(#[source] serde_json::Error),
     #[error("the settings are for {settings}, not for {game}")]

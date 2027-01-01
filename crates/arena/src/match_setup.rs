@@ -1,5 +1,5 @@
 use mg_core::{Authority, BotSeat, GameSettings, HasBots, OpeningBot, PlayerSpec, Slot};
-use mg_protocol::{WireBots, proto};
+use mg_protocol::WireBots;
 use mg_registry::{BotOpening, CreateError, DynAuthority, GameKind, SeatSpec, erase_authority};
 use mg_tictactoe::{RandomBot, TicTacToe};
 use mg_tictactoe_lab::{BOARD_SIDE, WIN_COUNT};
@@ -37,9 +37,9 @@ impl<'a> MatchSetup<'a> {
         let has_lab_bots = config
             .bots
             .iter()
-            .any(|bot| matches!(bot.source, BotSource::Lab(_)));
+            .any(|bot| matches!(bot.source, BotSource::Lab { .. }));
         let maker = if has_lab_bots {
-            MatchMaker::Lab(Box::new(LabMatchMaker::new(&config.settings)?))
+            MatchMaker::Lab(Box::new(LabMatchMaker::new(config)?))
         } else {
             MatchMaker::Registry(registry_seats(config, game)?)
         };
@@ -93,8 +93,8 @@ fn registry_seats(config: &ArenaConfig, game: GameKind) -> Result<Vec<SeatSpec>,
 }
 
 impl LabMatchMaker {
-    fn new(settings: &proto::GameSettings) -> Result<Self, ArenaError> {
-        let settings = mg_registry::parse_settings::<TicTacToe>(settings)?;
+    fn new(config: &ArenaConfig) -> Result<Self, ArenaError> {
+        let settings = mg_registry::parse_settings::<TicTacToe>(&config.settings)?;
         let raw = settings.to_raw();
         let side = BOARD_SIDE as u32;
         if (raw.field_width, raw.field_height, raw.win_count) != (side, side, WIN_COUNT) {
@@ -102,7 +102,7 @@ impl LabMatchMaker {
         }
         Ok(Self {
             settings,
-            models: LabModels::load()?,
+            models: LabModels::load(&config.bots)?,
         })
     }
 
@@ -115,7 +115,7 @@ impl LabMatchMaker {
         let mut seats = Vec::new();
         for (slot, bot) in Slot::all(usize::from(u8::MAX)).zip(bots) {
             let mut seat = match &bot.source {
-                BotSource::Lab(bot) => self.models.seat(*bot, slot),
+                BotSource::Lab { bot, net } => self.models.seat(*bot, net.as_deref(), slot),
                 BotSource::BuiltIn(kind) => {
                     let kind = TicTacToe::bot_kind_from_wire(kind).map_err(CreateError::from)?;
                     BotSeat {

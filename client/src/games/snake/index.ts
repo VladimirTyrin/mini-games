@@ -1,5 +1,6 @@
 import type { GamePlugin } from "../game-plugin";
 import { t } from "@/i18n";
+import type { BotKind } from "@/proto/minigames/v2/game_pb";
 import { SnakeBotKind, SnakeDeadSnakeBehavior, SnakeWallCollisionMode } from "@/proto/minigames/v2/snake_pb";
 
 import Board from "./SnakeBoard.vue";
@@ -8,6 +9,20 @@ import HelpRu from "./SnakeHelp.ru.vue";
 import SettingsForm from "./SnakeSettings.vue";
 import SnakeIcon from "./SnakeIcon.vue";
 import { snakeSpeedName } from "./speeds";
+
+/** The bot's key in the texts. */
+function botKey(kind: BotKind): keyof typeof t.games.snake.bots {
+  switch (kind.game.value) {
+    case SnakeBotKind.RANDOM:
+      return "random";
+    case SnakeBotKind.CAREFUL:
+      return "careful";
+    case SnakeBotKind.STRONG:
+      return "strong";
+    default:
+      return "efficient";
+  }
+}
 
 export const snakePlugin: GamePlugin = {
   id: "snake",
@@ -36,19 +51,8 @@ export const snakePlugin: GamePlugin = {
       snakeSpeedName(value.tickIntervalMs).toLowerCase(),
     ];
   },
-  botLabel(kind) {
-    if (kind.game.case !== "snake") return t.common.bot;
-    switch (kind.game.value) {
-      case SnakeBotKind.RANDOM:
-        return t.games.snake.bots.random;
-      case SnakeBotKind.CAREFUL:
-        return t.games.snake.bots.careful;
-      case SnakeBotKind.STRONG:
-        return t.games.snake.bots.strong;
-      default:
-        return t.games.snake.bots.efficient;
-    }
-  },
+  botLabel: (kind) => t.games.snake.bots[botKey(kind)],
+  botNote: (kind) => t.games.snake.botNotes[botKey(kind)],
   controls: {
     get keyboard() {
       return t.games.snake.controls.keyboard;

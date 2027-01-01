@@ -31,7 +31,7 @@ impl Bot<TicTacToe> for ZeroBot {
         let mark = game
             .mark_of(me)
             .filter(|_| game.current_player() == Some(me))?;
-        let moves = TreeSearch::new(&self.net, game).run(mark, budget, None);
+        let moves = TreeSearch::new(game, mark).run(&self.net, budget);
         moves.first().map(|chosen| place(chosen.cell))
     }
 }

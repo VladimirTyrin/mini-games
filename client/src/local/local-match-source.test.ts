@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
+import { TicTacToeBotKind } from "@/proto/minigames/v2/tictactoe_pb";
 
 import { LocalMatchSource } from "./local-match-source";
 import type { FromWorker, ToWorker } from "./worker-protocol";
@@ -10,6 +11,7 @@ import type { FromWorker, ToWorker } from "./worker-protocol";
 class FakeWorker {
   static last: FakeWorker | null = null;
   readonly posted: ToWorker["type"][] = [];
+  needsIntuitionNet: boolean | null = null;
   /** Whose the submitted commands were. */
   readonly submittedBy: number[] = [];
   onmessage: ((event: { data: FromWorker }) => void) | null = null;
@@ -20,6 +22,7 @@ class FakeWorker {
   postMessage(message: ToWorker): void {
     this.posted.push(message.type);
     if (message.type === "submit") this.submittedBy.push(message.slot);
+    if (message.type === "start") this.needsIntuitionNet = message.needsIntuitionNet;
   }
   reply(message: FromWorker): void {
     this.onmessage?.({ data: message });
@@ -132,6 +135,29 @@ describe("LocalMatchSource", () => {
 
     await expect(replay).rejects.toThrow("worker script failed");
     expect(ended).toEqual([null]);
+  });
+
+  it("asks for the network of the intuition bot only when the bot is at the table", () => {
+    const starting = (bot: TicTacToeBotKind): boolean | null | undefined => {
+      const header = create(MatchHeaderSchema, {
+        seats: [{}, { botKind: { game: { case: "tictactoe", value: bot } } }],
+      });
+      new LocalMatchSource(header, [0]).start();
+      return FakeWorker.last?.needsIntuitionNet;
+    };
+
+    expect(starting(TicTacToeBotKind.STRONG)).toBe(false);
+    expect(starting(TicTacToeBotKind.INTUITION)).toBe(true);
+  });
+
+  it("says that a bot did not download", () => {
+    const { match, worker } = source();
+    const failures: unknown[] = [];
+    match.on("botDownloadFailed", (failure) => failures.push(failure));
+
+    worker.reply({ type: "botDownloadFailed", message: "offline" });
+
+    expect(failures).toHaveLength(1);
   });
 
   it("ends the match as aborted when the authority fails, instead of leaving an empty board", () => {
