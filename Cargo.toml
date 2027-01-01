@@ -3,7 +3,6 @@ members = [
     "crates/arena",
     "crates/bot-sdk",
     "crates/core",
-    "crates/ffi",
     "crates/games/*",
     "crates/protocol",
     "crates/registry",

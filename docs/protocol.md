@@ -37,7 +37,7 @@ word the error from typed fields instead (see [localization.md](localization.md)
   `CheckersRefusal`, …), one value per reason a player can meet. `MALFORMED` stands for input
   no honest client sends; a client shows a generic "not allowed". A value the client does not
   know (a newer server) falls back to `message`. With a refusal, `message` is its English from
-  `mg_protocol::refusal_english` (the C ABI's `mg_refusal_english`), except that for `MALFORMED`
+  `mg_protocol::refusal_english`, except that for `MALFORMED`
   it names what was wrong ("cell is outside the board"), which the enum leaves out.
 - `setting_problem` with `ERROR_CODE_INVALID_SETTINGS` (create or update a lobby, start a match)
   when one setting is at fault: its `field` (the wire name in the game's settings message) and

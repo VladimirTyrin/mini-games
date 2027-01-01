@@ -7,8 +7,6 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
-| Bots in other languages | `crates/ffi` (`mg-ffi`, library `mini_games`) | C ABI over authorities and mirrors |
-| C# bots (ML, MCTS) | `network-bots` | `mg-ffi` via P/Invoke |
 
 ## Arena
 
@@ -118,44 +116,3 @@ The bot appears online under `name`; a second sign-in with the same key takes th
 (the first connection gets `ERROR_CODE_SIGNED_IN_ELSEWHERE`). Removing a key from
 `MG_BOT_KEYS`, or giving the name a new key, also revokes the session tokens issued for the old
 one (a token names the key it was issued for).
-
-## C ABI (`mg-ffi`)
-
-`cargo build -p mg-ffi --release` produces `mini_games.dll` / `libmini_games.so` /
-`libmini_games.dylib` (and a static library). Declarations: `crates/ffi/include/mini_games.h`.
-
-- Messages cross as binary protobuf of `proto/minigames/v2` (compile the protos for your
-  language).
-- `MgAuthority`: a local match for any game (`mg_authority_new(MatchHeader, seed)`); seats with
-  a `bot_kind` are played by the built-in bots (`mg_authority_run_bots`). Submit commands, seal
-  frames, render views, get the result or a replay file. `mg_authority_clone` copies the state
-  for search (it replays the match so far, so it costs time proportional to its length).
-- `MgMirror`: the receiving side for network play: `mg_mirror_new(MatchHeader)`, then
-  `mg_mirror_apply_frame` per `TickFrame`; on `MG_STATUS_DESYNC`, build a new mirror from the
-  catch-up's header and `mg_mirror_apply_catch_up`. Also replays (`mg_mirror_from_replay_file`,
-  `mg_mirror_advance_to`).
-- Every call returns an `MgStatus`; `mg_last_error_message` explains a failure (per thread).
-  After `MG_STATUS_REJECTED`, `mg_last_refusal` gives the encoded `Refusal` (the value a server
-  sends in `ErrorResponse.refusal`), and `mg_refusal_english` turns any encoded `Refusal` into
-  its English, the same text as the server's `ErrorResponse.message` (which, for malformed
-  input, names what was wrong instead). In Rust, `mg_protocol::refusal_english` does the same.
-  Results come in library-allocated `MgBuffer`s that the caller frees with `mg_buffer_free`.
-  Handles are freed with `*_free`, are not thread-safe, and panics never cross the boundary.
-- `mg_abi_version` lets a caller refuse an incompatible library.
-
-## C# bots (`network-bots`)
-
-`dotnet build network-bots` restores the NuGet packages, compiles the protos from
-`proto/minigames/v2` (Google.Protobuf + Grpc.Tools, no gRPC), runs
-`cargo build -p mg-ffi --release` and copies the native library next to the output. Override
-`-p:CargoCommand="cargo +1.100.0"` or `-p:CargoTargetDir=...`, or pass `-p:SkipNativeBuild=true`
-and copy the library yourself. See `network-bots/README.md` for the command line.
-
-- `Native/` — P/Invoke (`LibraryImport`) over `mini_games`: `LocalMatch` (authority) and
-  `MatchMirror`.
-- `TicTacToe/Core/TicTacToeEngine` — the local game for bots, tournaments and training; the
-  rules (legal moves, wins, turn order) come from the core.
-- `Network/` — `ClientWebSocket` with protobuf JSON, bot-key sign-in, resume.
-- `TicTacToeRunner` — hosts a lobby against a server bot and plays it, mirroring the match.
-- ML (TorchSharp, ILGPU, `NeuralMcts`, `PolicyValueNetwork`, `SelfPlayTrainer`) stays in C#;
-  boards come from the core's `TicTacToeView`.

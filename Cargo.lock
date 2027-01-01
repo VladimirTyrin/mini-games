@@ -1283,18 +1283,6 @@ name = "mg-core"
 version = "2.1.0"
 
 [[package]]
-name = "mg-ffi"
-version = "2.1.0"
-dependencies = [
- "mg-core",
- "mg-protocol",
- "mg-registry",
- "mg-tictactoe",
- "prost",
- "thiserror",
-]
-
-[[package]]
 name = "mg-numbers-match"
 version = "2.1.0"
 dependencies = [

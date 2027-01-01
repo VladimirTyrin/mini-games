@@ -20,12 +20,12 @@ match and the lobby.
 
 ## Network bots and private commands
 
-**Now.** The bot SDK and the C ABI have no private commands. A network bot seated in Sea Battle
+**Now.** The bot SDK has no private commands. A network bot seated in Sea Battle
 never places its fleet: the server places a random one when `secret_setup_ms` runs out, so the
 match starts after 90 s.
 
 **Wanted.** `SubmitSecretCommand` in the SDK, with a strategy hook for it (as `Bot::decide_secret`
-for built-in bots), and the same in the C ABI.
+for built-in bots).
 
 ## Placement countdown and device clocks
 

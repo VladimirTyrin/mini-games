@@ -26,9 +26,8 @@ Android app (as WebAssembly), in network bots and in the bot arena. Matches are 
 server (or the device, offline) seals each tick and every client replays the same frames, so
 replays are just the frame log.
 
-- `crates/` — the core, the games, protocol, server, WASM bindings, bot arena, bot SDK and a C ABI
+- `crates/` — the core, the games, protocol, server, WASM bindings, bot arena and bot SDK
 - `client/` — Vue web client, also packaged as the Android app (Capacitor)
-- `network-bots/` — C# bots (rules from the core through the C ABI)
 - `proto/` — the wire protocol (protobuf)
 
 More: [architecture](docs/architecture.md), [protocol](docs/protocol.md),
