@@ -31,17 +31,22 @@ fn play(kind: BotKind, seed: u64) -> Snake {
 }
 
 #[test]
-fn the_network_outlives_a_random_snake_and_ends_the_match() {
-    let wins = (0..10)
-        .filter(|&seed| {
-            let end = play(BotKind::Random, seed)
+fn the_network_beats_a_random_snake_and_ends_matches_it_has_won() {
+    let ends: Vec<_> = (0..10)
+        .map(|seed| {
+            play(BotKind::Random, seed)
                 .view(Viewer::Spectator)
                 .end
-                .unwrap();
-            end.winners == [Slot::new(0)] && end.cause == EndCause::VictoryClaimed
+                .unwrap()
         })
+        .collect();
+    let wins = ends
+        .iter()
+        .filter(|end| end.winners == [Slot::new(0)])
         .count();
     assert!(wins >= 9, "{wins} of 10");
+    // Not in every game: ahead on points it also wins by ramming the rival, and dies with it.
+    assert!(ends.iter().any(|end| end.cause == EndCause::VictoryClaimed));
 }
 
 #[test]

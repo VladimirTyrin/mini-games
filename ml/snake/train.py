@@ -125,6 +125,7 @@ def main() -> None:
     parser.add_argument("--tables", type=int, default=1024)
     parser.add_argument("--ticks", type=int, default=64)
     parser.add_argument("--with-bots", type=int, default=40)
+    parser.add_argument("--longest-game", type=int, default=2000, help="ticks; longer games are called off")
     parser.add_argument("--rate", type=float, default=None)
     parser.add_argument("--passes", type=int, default=None)
     parser.add_argument("--batch", type=int, default=None)
@@ -144,6 +145,7 @@ def main() -> None:
     net = net.cuda().to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(net.parameters(), rate, eps=1e-5, weight_decay=1e-4)
     gym_options = ["--seed", str(options.seed), "--with-bots", str(0 if imitates else options.with_bots)]
+    gym_options += ["--longest-game", str(options.longest_game)]
     if imitates:
         gym_options.append("--teacher")
 

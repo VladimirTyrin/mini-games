@@ -205,14 +205,15 @@ so that the snake always heads up (`Sight`): in how many ticks each cell clears,
 heads and where they may go, food; and a few numbers, such as its length and its lead. It answers
 with left, straight on or right. Only ending a match already won is written by hand.
 
-The network in the repository learned for a little over an hour. It is well ahead of `careful` and
-still behind `strong`; the exam was still improving when the training ended.
+The network in the repository learned for four hours and is stronger than `strong`, the best of the
+built-in bots, which looks ahead. One of its tricks: when it is ahead on points, it rams the rival's
+head; both die, and the points decide.
 
 | Against | Games won | An equal would win |
 |---|---|---|
-| three `careful` | 97 % ± 2.5 of 200 | 25 % |
-| three `strong` | 18 % ± 3.8 of 400 | 25 % |
-| one `strong` | 31 % ± 5.2 of 300 | 50 % |
+| three `careful` | 98.5 % ± 1.9 of 200 | 25 % |
+| three `strong` | 40 % ± 4.8 of 400 | 25 % |
+| one `strong` | 56 % ± 3.1 of 1000 | 50 % |
 
 ### Training
 
@@ -220,7 +221,10 @@ still behind `strong`; the exam was still improving when the training ended.
 cargo build --release -p mg-snake-lab
 # First it learns to turn as `strong` does, then plays itself and the built-in bots (PPO).
 python ml/snake/train.py imitate --gym target/release/snake-gym --out taught.pt --minutes 1.3
-python ml/snake/train.py play --start taught.pt --gym target/release/snake-gym --out net.pt --minutes 60
+python ml/snake/train.py play --start taught.pt --gym target/release/snake-gym --out first.pt --minutes 60
+# Then mostly against `strong`, in games long enough to see how they end.
+python ml/snake/train.py play --start first.pt --gym target/release/snake-gym --out net.pt --minutes 180 \
+  --with-bots 80 --longest-game 6000
 python ml/snake/exam.py net.pt --gym target/release/snake-gym
 python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
 ```
@@ -228,6 +232,9 @@ python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
 - `snake-gym` plays a thousand games side by side and talks to the trainer through its input and
   output; the trainer gets through about 2.5 million turns a minute on an RTX 5080 Laptop. Half of the
   tables have other settings than the game's own: field size, walls, dead snakes, food.
+- The hour won 18 % of games against three `strong`, the three hours after it 40 %. Their exams, every
+  half an hour from the first: 29, 36, 37, 46, 48, 47 %, so more of the same may give
+  little.
 - The reward is mostly for winning; a little for food and for outliving others, and dying costs.
 - `exam.py` is a quick check that calls long games off, so the arena has the last word.
   `neural@net.bin` there is the bot with that network.
