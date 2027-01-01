@@ -88,6 +88,12 @@ impl LocalHost {
         self.authority.is_waiting_for_bot()
     }
 
+    /// How long the last change plays out on screen before a bot may move (`Game::settle_ms`).
+    #[wasm_bindgen(js_name = settleMs)]
+    pub fn settle_ms(&self) -> u32 {
+        self.authority.settle_ms()
+    }
+
     #[wasm_bindgen(js_name = hasPendingInputs)]
     pub fn has_pending_inputs(&self) -> bool {
         self.authority.has_pending_inputs()

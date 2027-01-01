@@ -32,15 +32,22 @@ function pressesFocusedControl(target: EventTarget | null, key: string): boolean
   return target instanceof HTMLElement && target.closest("button, a[href], [role='button']") !== null;
 }
 
+/** Behind How to play or a question the game is out of reach of the mouse, so of the keys too. */
+function isBehindDialog(): boolean {
+  return document.querySelector('[aria-modal="true"]') !== null;
+}
+
 /**
  * Game keyboard input with the filters every board needs: ignores auto-repeat, modifier
- * shortcuts (Ctrl+F must stay browser find) and keys typed into inputs such as the chat.
+ * shortcuts (Ctrl+F must stay browser find), keys typed into inputs such as the chat and
+ * everything while a dialog is open over the game.
  */
 export function useGameKeys(handler: KeyHandler, options: GameKeyOptions = {}): void {
   const down = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.repeat && !options.allowRepeat) return;
     if (isTyping(event.target) || pressesFocusedControl(event.target, event.key)) return;
+    if (isBehindDialog()) return;
     if (handler(gameKey(event), event)) event.preventDefault();
   };
   const up = (event: KeyboardEvent) => options.release?.(gameKey(event));

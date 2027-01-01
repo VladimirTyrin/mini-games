@@ -4,6 +4,8 @@ import { storage } from "@/platform/storage";
 
 export const LOCALES = ["en", "ru"] as const;
 export type Locale = (typeof LOCALES)[number];
+/** Each in its own words, so that its speakers find it. */
+export const LANGUAGE_NAMES: Record<Locale, string> = { en: "English", ru: "Русский" };
 
 /** Read by the screen tools too (`tools/screens`), which set it before the app loads. */
 export const LOCALE_STORAGE_KEY = "mini-games.locale";

@@ -14,6 +14,7 @@ macro_rules! games {
             Checkers => mg_checkers::Checkers, Checkers, bots;
             SeaBattle => mg_sea_battle::SeaBattle, SeaBattle, bots;
             Sudoku => mg_sudoku::Sudoku, Sudoku, no_bots;
+            Yatzy => mg_yatzy::Yatzy, Yatzy, bots;
             // xtask:games
         }
     };

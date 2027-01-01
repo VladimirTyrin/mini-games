@@ -42,7 +42,12 @@ function chipClass(selected: boolean): string {
 <template>
   <SettingRow :label="label" :help="help" :error="error" stacked>
     <div class="w-full">
-      <div role="radiogroup" :aria-label="label" class="grid grid-flow-col auto-cols-fr gap-1.5">
+      <!-- Equal chips, but none narrower than its longest word: that one takes room from the others. -->
+      <div
+        role="radiogroup"
+        :aria-label="label"
+        class="grid auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-1.5"
+      >
         <button
           v-for="option in options"
           :key="option.key"
@@ -52,10 +57,11 @@ function chipClass(selected: boolean): string {
           :aria-label="option.detail ? `${option.label}, ${option.detail}` : option.label"
           class="flex min-h-12 min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-1 leading-tight"
           :class="chipClass(!showsCustom && model === option.key)"
+          :data-testid="`chip-${option.key}`"
           @click="pick(option.key)"
         >
           <!-- A notch smaller below 360 px, so four chips keep their labels on a 320 px phone. -->
-          <span class="max-w-full truncate text-sm font-semibold max-[359px]:text-xs">{{
+          <span class="max-w-full text-center text-sm font-semibold max-[359px]:text-xs">{{
             option.label
           }}</span>
           <span v-if="option.detail" class="max-w-full truncate text-[11px] text-gray-400">

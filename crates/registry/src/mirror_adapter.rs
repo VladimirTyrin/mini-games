@@ -26,6 +26,10 @@ impl<G: WireGame> DynMirror for MirrorAdapter<G> {
         self.game_match.game().clock()
     }
 
+    fn settle_ms(&self) -> u32 {
+        self.game_match.game().settle_ms()
+    }
+
     fn apply_frame(&mut self, frame: &proto::TickFrame) -> Result<(), ApplyError> {
         let frame = frame_from_wire::<G>(frame)?;
         Ok(self.game_match.apply_frame(&frame)?)

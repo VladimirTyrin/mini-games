@@ -39,7 +39,7 @@ const isPlaying = computed(() => view.value?.phase === WordHuntPhase.GUESSING);
 const header = props.controller.source.header;
 /** Two or more seats take turns on this board. */
 const isGroup = header.seats.length > 1;
-const names = matchSeatNames(header);
+const names = computed(() => matchSeatNames(header));
 const myTurn = computed(
   () => props.controller.mySlot !== null && view.value?.turnSlot === props.controller.mySlot,
 );
@@ -55,7 +55,7 @@ function seatRing(slot: number): string {
   return SEAT_RINGS[slot % SEAT_RINGS.length] ?? "ring-gray-500";
 }
 function seatName(slot: number): string {
-  return names[slot] ?? t.match.player(slot + 1);
+  return names.value[slot] ?? t.match.player(slot + 1);
 }
 function isBotSeat(slot: number): boolean {
   return header.seats.find((seat) => seat.slot === slot)?.botKind !== undefined;

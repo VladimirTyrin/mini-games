@@ -166,11 +166,9 @@ describe("match store", () => {
     connection.signInAsGuest("Sam");
     const socket = openedSocket(0);
     await welcomeOn(socket, false);
-    useMatchStore().startLocal(
-      create(GameSettingsSchema, { game: { case: "snake", value: {} } }),
-      [{ bot: null }],
-      "Sam",
-    );
+    useMatchStore().startLocal(create(GameSettingsSchema, { game: { case: "snake", value: {} } }), [
+      { bot: null, name: "Sam" },
+    ]);
 
     socket.push(create(ServerMessageSchema, { message: { case: "serverUpdating", value: {} } }));
     socket.push(create(ServerMessageSchema, { message: { case: "shuttingDown", value: {} } }));
@@ -295,13 +293,13 @@ describe("match store", () => {
 
     it("counts each match played again once", async () => {
       const match = useMatchStore();
-      match.startLocal(settings, twoBots, "Sam");
+      match.startLocal(settings, twoBots);
       await endInADraw();
-      match.startLocal(settings, twoBots, "Sam", "continued");
+      match.startLocal(settings, twoBots, "continued");
       await endInADraw();
       expect(match.series?.draws).toBe(2);
 
-      match.startLocal(settings, twoBots, "Sam");
+      match.startLocal(settings, twoBots);
       expect(match.series).toBeNull();
     });
   });

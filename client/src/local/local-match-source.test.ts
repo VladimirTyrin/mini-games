@@ -10,6 +10,8 @@ import type { FromWorker, ToWorker } from "./worker-protocol";
 class FakeWorker {
   static last: FakeWorker | null = null;
   readonly posted: ToWorker["type"][] = [];
+  /** Whose the submitted commands were. */
+  readonly submittedBy: number[] = [];
   onmessage: ((event: { data: FromWorker }) => void) | null = null;
   onerror: ((event: { message: string; preventDefault(): void }) => void) | null = null;
   constructor() {
@@ -17,14 +19,15 @@ class FakeWorker {
   }
   postMessage(message: ToWorker): void {
     this.posted.push(message.type);
+    if (message.type === "submit") this.submittedBy.push(message.slot);
   }
   reply(message: FromWorker): void {
     this.onmessage?.({ data: message });
   }
 }
 
-function source(): { match: LocalMatchSource; worker: FakeWorker } {
-  const match = new LocalMatchSource(create(MatchHeaderSchema, { matchId: "local" }), 0);
+function source(seatsHere: readonly number[] = [0]): { match: LocalMatchSource; worker: FakeWorker } {
+  const match = new LocalMatchSource(create(MatchHeaderSchema, { matchId: "local" }), seatsHere);
   const worker = FakeWorker.last;
   if (!worker) throw new Error("no worker");
   return { match, worker };
@@ -64,6 +67,20 @@ describe("LocalMatchSource", () => {
     expect(worker.posted).toEqual(["pause", "resume"]);
   });
 
+  it("plays each seat of a shared device in its own name, and no other seat", async () => {
+    const { match, worker } = source([0, 1]);
+    match.start();
+    const undo = { game: { case: "yatzy", value: { command: { case: "undo", value: {} } } } } as const;
+
+    void match.submit(undo, 1);
+    void match.submit(undo, 0);
+
+    expect(worker.submittedBy).toEqual([1, 0]);
+    await expect(match.submit(undo, 2)).rejects.toThrow();
+    // Nobody named: with two people here it is nobody's own.
+    await expect(match.submit(undo)).rejects.toThrow();
+  });
+
   it("takes no commands while paused", async () => {
     const { match, worker } = source();
     match.start();
@@ -91,10 +108,7 @@ describe("LocalMatchSource", () => {
   });
 
   it("watching bots, takes no commands and passes on the seats' secrets it is shown", async () => {
-    const match = new LocalMatchSource(
-      create(MatchHeaderSchema, { matchId: "local", seats: [{}, {}] }),
-      null,
-    );
+    const match = new LocalMatchSource(create(MatchHeaderSchema, { matchId: "local", seats: [{}, {}] }), []);
     const worker = FakeWorker.last;
     if (!worker) throw new Error("no worker");
     const shown: number[] = [];

@@ -55,6 +55,12 @@ impl MatchMirror {
         }
     }
 
+    /// How long the last change plays out on screen (`Game::settle_ms`); a replay waits for it.
+    #[wasm_bindgen(js_name = settleMs)]
+    pub fn settle_ms(&self) -> u32 {
+        self.mirror.settle_ms()
+    }
+
     /// Ticks covered by the replay log (its `end_tick`); 0 without one.
     #[wasm_bindgen(js_name = replayEndTick)]
     pub fn replay_end_tick(&self) -> u64 {

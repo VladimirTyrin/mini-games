@@ -27,9 +27,16 @@ export function playerLabels(players: Iterable<Identity | undefined | null>): Ma
   return labels;
 }
 
+/** Someone playing on this device without a name is called in the language spoken now. */
+function named(player: Identity, slot: number): Identity {
+  if (player.displayName) return player;
+  const displayName = player.id === "you" ? t.common.youName : t.match.player(slot + 1);
+  return { ...player, displayName };
+}
+
 /** Label of every seat of a match, indexed by slot. */
 export function seatLabels(header: MatchHeader): string[] {
-  const labels = playerLabels(header.seats.map((seat) => seat.player));
+  const labels = playerLabels(header.seats.map((seat) => seat.player && named(seat.player, seat.slot)));
   const bySlot: string[] = [];
   for (const seat of header.seats) {
     bySlot[seat.slot] = (seat.player && labels.get(seat.player.id)) || t.match.player(seat.slot + 1);

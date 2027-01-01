@@ -22,6 +22,7 @@ export const lobby = {
   notReady: "Not ready",
   waitingForVotes: "Waiting",
   serverUpdatingSoon: "The server updates in a moment: start the match after it",
+  botsCannotPlay: "Bots cannot throw real dice: remove them or choose dice in the app",
   editSettingsToStart: "— edit the settings to start",
   start: "Start",
   startOffline: "Start (offline)",

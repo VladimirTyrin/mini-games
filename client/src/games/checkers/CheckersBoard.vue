@@ -10,7 +10,7 @@ import { matchSeatNames } from "@/games/seat-names";
 import { canStopHere, choosePath } from "./path-choice";
 
 const props = defineProps<{ controller: MatchController }>();
-const names = matchSeatNames(props.controller.source.header);
+const names = computed(() => matchSeatNames(props.controller.source.header));
 const toasts = useToastStore();
 const sending = ref(false);
 /** The squares picked so far: the moving piece, then each landing. */
@@ -217,14 +217,14 @@ const status = computed(() => {
   if (current.end) {
     const winner = current.end.winnerSlot;
     if (winner === undefined) return texts.value.draw;
-    if (watching) return texts.value.playerWins(names[winner] ?? t.match.aPlayer);
+    if (watching) return texts.value.playerWins(names.value[winner] ?? t.match.aPlayer);
     if (current.end.reason === CheckersEndReason.OPPONENT_LEFT && winner === mySlot.value)
       return texts.value.opponentLeftYouWin;
     return winner === mySlot.value ? texts.value.youWin : texts.value.youLose;
   }
   if (current.currentSlot === undefined) return texts.value.choosingWhite;
   if (watching) {
-    const name = names[current.currentSlot] ?? texts.value.somePlayer;
+    const name = names.value[current.currentSlot] ?? texts.value.somePlayer;
     return current.sideToMove === CheckersSide.BLACK
       ? texts.value.blackToMove(name)
       : texts.value.whiteToMove(name);

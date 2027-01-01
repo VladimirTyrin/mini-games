@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
+import { setLocale } from "@/i18n";
 import { type Identity, IdentityKind, IdentitySchema } from "@/proto/minigames/v2/identity_pb";
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
 
@@ -42,5 +43,20 @@ describe("players", () => {
       ],
     });
     expect(seatLabels(header)).toEqual(["Alex", "Alex · 2", "Player 3"]);
+  });
+
+  it("names an unnamed person at this device in the language spoken now", () => {
+    const header = create(MatchHeaderSchema, {
+      seats: [
+        { slot: 0, player: player("you", "") },
+        { slot: 1, player: player("here-1", "") },
+        { slot: 2, player: player("here-2", "Юля") },
+        { slot: 3, player: player("u_1", "You") },
+      ],
+    });
+    setLocale("ru");
+    expect(seatLabels(header)).toEqual(["Ты", "Игрок 2", "Юля", "You"]);
+    setLocale("en");
+    expect(seatLabels(header)).toEqual(["You", "Player 2", "Юля", "You · 2"]);
   });
 });

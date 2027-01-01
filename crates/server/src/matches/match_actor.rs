@@ -507,11 +507,13 @@ impl MatchActor {
         let bot_cpu = self.bot_cpu.clone();
         let match_id = self.match_id.clone();
         let cancel = self.bot_cancel.token().clone();
-        let earliest_move = tokio::time::Instant::now()
-            + match pace {
-                BotPace::Answer => self.bot_answer_min,
-                BotPace::Followable => self.bot_move_min,
-            };
+        let settles = self.authority.as_ref().map_or(0, |a| a.settle_ms());
+        let pause = match pace {
+            BotPace::Answer => self.bot_answer_min,
+            BotPace::Followable => self.bot_move_min,
+        };
+        let earliest_move =
+            tokio::time::Instant::now() + pause.max(Duration::from_millis(u64::from(settles)));
         tokio::spawn(async move {
             let permit = bot_cpu.acquire_owned().await;
             if cancel.is_cancelled() {

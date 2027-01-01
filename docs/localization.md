@@ -11,7 +11,7 @@ Status: built on `feature/i18n`.
 | Question | Decision |
 |---|---|
 | Languages | English and Russian. Adding a third is adding a dictionary, nothing else. |
-| Choice | The device's language on first start (Russian → Russian, anything else → English); a Русский / English switch in Settings overrides it, remembered on the device. |
+| Choice | The device's language on first start (Russian → Russian, anything else → English); a Русский / English switch in Settings (and in a turn-based match) overrides it, remembered on the device. |
 | Server | Not localized. Errors carry their code, refusals and settings problems an enum value (per game) and numbers; the client words them. |
 | Push notifications | The server sends a text key and arguments. Android words them from the app's resources, Web Push in the service worker. |
 | Game names | Translated (table below). The app's own name stays "Mini Games". |
@@ -26,6 +26,8 @@ Status: built on `feature/i18n`.
 - Start: the saved choice from `platform/storage.ts`, else `navigator.languages`: the first
   `ru*` → `ru`, the first other language → `en`.
 - The Settings switch saves the choice and changes the ref; the screen redraws, nothing reloads.
+  A turn-based match has the same switch in its header (`LanguageButton`): a board must read its
+  texts and names through `t` in computeds, never once at setup.
 - `<html lang>` follows the locale (hyphenation, screen readers).
 - In the Android app the switch also sets the per-app locale (`AppCompatDelegate.setApplicationLocales`,
   through a small native method of our Capacitor shell, `AppLocalePlugin`), but only for a

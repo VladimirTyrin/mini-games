@@ -6,6 +6,7 @@ import AppHeader from "@/components/AppHeader.vue";
 import ChatPanel from "@/components/ChatPanel.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import HowToPlay from "@/components/HowToPlay.vue";
+import LanguageButton from "@/components/LanguageButton.vue";
 import HowToPlayButton from "@/components/HowToPlayButton.vue";
 import MatchOverlay from "@/components/MatchOverlay.vue";
 import ReplayBar from "@/components/ReplayBar.vue";
@@ -17,6 +18,7 @@ import { prefersTouch } from "@/input/prefers-touch";
 import { useGameKeys } from "@/input/use-game-keys";
 import { useTwoFingerTap } from "@/input/use-two-finger-tap";
 import { providePauseControl } from "@/match/pause-control";
+import { provideResultPlace } from "@/match/result-place";
 import { LocalMatchSource } from "@/local/local-match-source";
 import { awaySlots } from "@/match/away-seats";
 import { hasSeenHelp } from "@/platform/help-seen";
@@ -124,6 +126,8 @@ function togglePause(): void {
   if (canPause.value) setPausedByPlayer(!pausedByPlayer.value);
 }
 // The board's own controls draw the pause where the thumb is (a touch screen).
+// The result goes where the board has room for it beside the field, if it says so.
+provideResultPlace();
 providePauseControl({ canPause, paused: pausedByPlayer, toggle: togglePause });
 // A tap with two fingers anywhere on the field pauses or resumes, without looking for a button.
 const boardArea = ref<HTMLElement | null>(null);
@@ -268,8 +272,9 @@ function again(): void {
   if (!header.settings) return;
   match.startLocal(
     header.settings,
-    header.seats.map((seat) => ({ bot: seat.botKind ?? null })),
-    header.seats.find((seat) => !seat.botKind)?.player?.displayName ?? t.common.youName,
+    header.seats.map((seat) =>
+      seat.botKind ? { bot: seat.botKind } : { bot: null, name: seat.player?.displayName ?? "" },
+    ),
     "continued",
   );
 }
@@ -277,6 +282,8 @@ function again(): void {
 
 <template>
   <AppHeader :title="plugin?.title ?? t.match.title" :back="requestLeave">
+    <!-- Not in a real-time game: there is no moment to press it, and no text to read. -->
+    <LanguageButton v-if="controller?.gameTickMs === 0" />
     <HowToPlayButton v-if="plugin" @open="helpOpen = true" />
     <!-- Where a seated player has a board's touch controls, the pause is among them instead. -->
     <button
@@ -370,7 +377,7 @@ function again(): void {
       />
     </div>
     <ReplayBar v-if="match.replay" :replay="match.replay" />
-    <p v-if="plugin && controller.mySlot !== null" class="text-center text-xs text-gray-500">
+    <p v-if="plugin && controller.seatsHere.length > 0" class="text-center text-xs text-gray-500">
       {{ controlsHintFor(plugin) }}
     </p>
     <ChatPanel

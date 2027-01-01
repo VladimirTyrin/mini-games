@@ -12,7 +12,7 @@ import MarkIcon from "./MarkIcon.vue";
 const props = defineProps<{ controller: MatchController }>();
 /** Below this a cell is too small to hit with a finger: the board scrolls instead. */
 const MIN_CELL_PX = 28;
-const names = matchSeatNames(props.controller.source.header);
+const names = computed(() => matchSeatNames(props.controller.source.header));
 const toasts = useToastStore();
 const sending = ref(false);
 
@@ -63,7 +63,7 @@ const status = computed<{ text: string; mark: TicTacToeMark | null }>(() => {
     const winner = current.end.winnerSlot;
     if (watching) {
       if (winner === undefined) return { text: text.nobodyWins, mark: null };
-      return { text: text.wins(names[winner] ?? t.match.aPlayer), mark: markOf(winner) };
+      return { text: text.wins(names.value[winner] ?? t.match.aPlayer), mark: markOf(winner) };
     }
     const won = winner === mySlot.value;
     if (current.end.reason === TicTacToeEndReason.PLAYER_DISCONNECTED)
@@ -73,7 +73,7 @@ const status = computed<{ text: string; mark: TicTacToeMark | null }>(() => {
   if (current.currentSlot === undefined) return { text: text.choosingFirst, mark: null };
   if (watching) {
     return {
-      text: text.playersTurn(names[current.currentSlot] ?? t.match.aPlayer),
+      text: text.playersTurn(names.value[current.currentSlot] ?? t.match.aPlayer),
       mark: markOf(current.currentSlot),
     };
   }

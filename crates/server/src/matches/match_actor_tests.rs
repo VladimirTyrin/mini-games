@@ -426,6 +426,7 @@ async fn a_player_who_left_play_pauses_nobody_when_their_connection_drops() {
 struct QuickBotAuthority {
     played: mpsc::UnboundedSender<tokio::time::Instant>,
     is_bot_on_turn: bool,
+    settle_ms: u32,
 }
 
 struct QuickTurn;
@@ -451,6 +452,9 @@ impl DynAuthority for QuickBotAuthority {
     fn run_bots(&mut self) {}
     fn is_waiting_for_bot(&self) -> bool {
         self.is_bot_on_turn
+    }
+    fn settle_ms(&self) -> u32 {
+        self.settle_ms
     }
     fn begin_bot_turn(&mut self) -> Option<Box<dyn DynBotTurn>> {
         self.is_bot_on_turn.then(|| Box::new(QuickTurn) as _)
@@ -494,6 +498,7 @@ async fn a_bot_that_decides_at_once_still_takes_the_minimum_time_to_move() {
         authority: Box::new(QuickBotAuthority {
             played,
             is_bot_on_turn: true,
+            settle_ms: 0,
         }),
         participants: Vec::new(),
         hub: HubHandle::new(hub_sender),
@@ -516,6 +521,39 @@ async fn a_bot_that_decides_at_once_still_takes_the_minimum_time_to_move() {
 }
 
 #[tokio::test]
+async fn a_bot_moves_only_after_the_last_change_has_played_out() {
+    let settles = Duration::from_millis(60);
+    let (played, mut moves) = mpsc::unbounded_channel();
+    let (hub_sender, _hub_commands) = mpsc::unbounded_channel();
+    let match_id = MatchId::random();
+    let (handle, inbox) = MatchHandle::channel(match_id.clone(), Limits::MATCH_REQUEST_QUEUE);
+    let started = tokio::time::Instant::now();
+    MatchActor::new(MatchSetup {
+        lobby: LobbyId::random(),
+        match_id,
+        header: proto::MatchHeader::default(),
+        authority: Box::new(QuickBotAuthority {
+            played,
+            is_bot_on_turn: true,
+            settle_ms: 60,
+        }),
+        participants: Vec::new(),
+        hub: HubHandle::new(hub_sender),
+        bot_cpu: Arc::new(Semaphore::new(1)),
+        timing: Timing {
+            bot_move_min: Duration::ZERO,
+            ..Timing::default()
+        },
+    })
+    .spawn(inbox);
+
+    let played_at = moves.recv().await.expect("the bot moves");
+    // A lower bound only: the real clock can be late, never early.
+    assert!(played_at - started >= settles, "{:?}", played_at - started);
+    handle.control(MatchControl::Stop);
+}
+
+#[tokio::test]
 async fn a_bot_answers_a_person_after_the_shorter_minimum() {
     let bot_answer_min = Duration::from_millis(60);
     let (played, mut moves) = mpsc::unbounded_channel();
@@ -531,6 +569,7 @@ async fn a_bot_answers_a_person_after_the_shorter_minimum() {
         authority: Box::new(QuickBotAuthority {
             played,
             is_bot_on_turn: false,
+            settle_ms: 0,
         }),
         participants: vec![Participant {
             session: session.clone(),

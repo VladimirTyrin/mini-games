@@ -15,7 +15,7 @@ interface StoredPrefs {
   sessionToken?: string;
   /** Protobuf JSON of the last settings used per game id. */
   settings?: Record<string, string>;
-  /** The last local lineup per game id: watching or not, and the bots as protobuf JSON. */
+  /** The last local lineup per game id: watching or not, the names of the others on this device, and the bots as protobuf JSON. */
   lineups?: Record<string, StoredLineup>;
   debugMessages?: boolean;
   amoebaeMass?: AmoebaeMassDisplay;
@@ -26,6 +26,8 @@ export type AmoebaeMassDisplay = "off" | "own";
 
 interface StoredLineup {
   watching: boolean;
+  /** Missing in lineups stored before games were shared on one device. */
+  people?: string[];
   bots: string[];
 }
 
@@ -94,12 +96,18 @@ export const usePrefsStore = defineStore("prefs", () => {
         return [];
       }
     });
-    return { watching: stored.watching === true, bots };
+    const people = Array.isArray(stored.people)
+      ? stored.people.filter((name): name is string => typeof name === "string")
+      : [];
+    return { watching: stored.watching === true, people, bots };
   }
 
   function rememberLineup(gameId: string, lineup: LocalLineup): void {
     const bots = lineup.bots.map((bot) => toJsonString(BotKindSchema, bot));
-    lineupsJson.value = { ...lineupsJson.value, [gameId]: { watching: lineup.watching, bots } };
+    lineupsJson.value = {
+      ...lineupsJson.value,
+      [gameId]: { watching: lineup.watching, people: [...lineup.people], bots },
+    };
   }
 
   function resetServerUrl(): void {

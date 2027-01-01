@@ -20,6 +20,7 @@ import { wordHunt } from "./games/word-hunt";
 import { checkers } from "./games/checkers";
 import { seaBattle } from "./games/sea-battle";
 import { sudoku } from "./games/sudoku";
+import { yatzy } from "./games/yatzy";
 // xtask:imports
 
 import type { Messages } from "../messages";
@@ -48,6 +49,7 @@ export const ru: Messages = {
     checkers,
     seaBattle,
     sudoku,
+    yatzy,
     // xtask:games
   },
 };

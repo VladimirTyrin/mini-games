@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+package minigames.v2;
+
+message YatzySettings {
+  YatzyDiceMode dice_mode = 1;
+}
+
+// Where the dice are, and so what a player tells the game.
+enum YatzyDiceMode {
+  YATZY_DICE_MODE_UNSPECIFIED = 0;
+  // On a real table; the players write ready points.
+  YATZY_DICE_MODE_WRITE_POINTS = 1;
+  // On a real table; the players enter the five dice.
+  YATZY_DICE_MODE_ENTER_DICE = 2;
+  // Thrown by the game.
+  YATZY_DICE_MODE_THROW_HERE = 3;
+}
+
+// Lines of the score sheet, in the order they are written.
+enum YatzyCategory {
+  YATZY_CATEGORY_UNSPECIFIED = 0;
+  YATZY_CATEGORY_ONES = 1;
+  YATZY_CATEGORY_TWOS = 2;
+  YATZY_CATEGORY_THREES = 3;
+  YATZY_CATEGORY_FOURS = 4;
+  YATZY_CATEGORY_FIVES = 5;
+  YATZY_CATEGORY_SIXES = 6;
+  YATZY_CATEGORY_PAIR = 7;
+  YATZY_CATEGORY_TWO_PAIRS = 8;
+  YATZY_CATEGORY_THREE_OF_A_KIND = 9;
+  YATZY_CATEGORY_FOUR_OF_A_KIND = 10;
+  YATZY_CATEGORY_FULL_HOUSE = 11;
+  YATZY_CATEGORY_SMALL_STRAIGHT = 12;
+  YATZY_CATEGORY_LARGE_STRAIGHT = 13;
+  YATZY_CATEGORY_YATZY = 14;
+  YATZY_CATEGORY_CHANCE = 15;
+}
+
+message YatzyCommand {
+  oneof command {
+    YatzyThrow throw = 1;
+    YatzyEnterDice enter_dice = 2;
+    YatzyScore score = 3;
+    YatzyWritePoints write_points = 4;
+    YatzyUndo undo = 5;
+  }
+}
+
+// Throws the dice at these places (0..=4); the others stay as they lie. The first throw of a turn
+// takes all five.
+message YatzyThrow {
+  repeated uint32 places = 1;
+}
+
+// The five dice (1..=6) on the real table.
+message YatzyEnterDice {
+  repeated uint32 dice = 1;
+}
+
+// Scores the dice on the table and ends the turn.
+message YatzyScore {
+  YatzyCategory category = 1;
+}
+
+// Points counted by hand; ends the turn.
+message YatzyWritePoints {
+  YatzyCategory category = 1;
+  uint32 points = 2;
+}
+
+// Takes back the last entry (its author only): the turn is theirs again.
+message YatzyUndo {}
+
+message YatzyWorldEvent {
+  oneof event {
+    YatzyDiceLanded dice_landed = 1;
+  }
+}
+
+// How all five dice (1..=6) lie after a throw, the kept ones included.
+message YatzyDiceLanded {
+  repeated uint32 dice = 1;
+}
+
+message YatzyView {
+  YatzyDiceMode dice_mode = 1;
+  // By slot.
+  repeated YatzySheet sheets = 2;
+  // Absent once the game is over.
+  optional uint32 current_slot = 3;
+  // The five dice of this turn; empty before they are thrown or entered.
+  repeated uint32 dice = 4;
+  // Places of the dice the last throw moved.
+  repeated uint32 thrown = 5;
+  uint32 throws_left = 6;
+  // Throws made in the match so far: a new number is a new throw to animate.
+  uint32 throw_count = 7;
+  // What the dice give in each line the current player still has free.
+  repeated YatzyLine offers = 8;
+  // The points each line can hold, for writing them by hand; empty in the other modes.
+  repeated YatzyPossiblePoints possible_points = 9;
+  YatzyEntry last_entry = 10;
+  // Who may take back the last entry now.
+  optional uint32 undo_slot = 11;
+  repeated uint32 winner_slots = 12;
+  YatzyEndReason end_reason = 13;
+  // The sum of ones to sixes that earns the bonus, and the bonus.
+  uint32 bonus_from = 14;
+  uint32 bonus = 15;
+}
+
+message YatzySheet {
+  // Written lines only.
+  repeated YatzyLine lines = 1;
+  uint32 upper_sum = 2;
+  uint32 bonus = 3;
+  uint32 total = 4;
+  bool has_left = 5;
+}
+
+message YatzyLine {
+  YatzyCategory category = 1;
+  uint32 points = 2;
+}
+
+message YatzyPossiblePoints {
+  YatzyCategory category = 1;
+  // Ascending.
+  repeated uint32 points = 2;
+}
+
+message YatzyEntry {
+  uint32 slot = 1;
+  YatzyCategory category = 2;
+  uint32 points = 3;
+  // Empty when only the points were written.
+  repeated uint32 dice = 4;
+}
+
+enum YatzyEndReason {
+  // The game goes on.
+  YATZY_END_REASON_UNSPECIFIED = 0;
+  YATZY_END_REASON_SHEETS_FULL = 1;
+  YATZY_END_REASON_OTHERS_LEFT = 2;
+  YATZY_END_REASON_ABANDONED = 3;
+}
+
+enum YatzyBotKind {
+  YATZY_BOT_KIND_UNSPECIFIED = 0;
+  YATZY_BOT_KIND_EASY = 1;
+  YATZY_BOT_KIND_MEDIUM = 2;
+  YATZY_BOT_KIND_HARD = 3;
+}
+
+// Why a move is refused. Carried in `Refusal`; the client words each value.
+enum YatzyRefusal {
+  YATZY_REFUSAL_UNSPECIFIED = 0;
+  YATZY_REFUSAL_CATEGORY_TAKEN = 1;
+  YATZY_REFUSAL_IMPOSSIBLE_POINTS = 2;
+  YATZY_REFUSAL_NO_THROWS_LEFT = 3;
+  YATZY_REFUSAL_NO_DICE_YET = 4;
+  YATZY_REFUSAL_NOTHING_TO_UNDO = 5;
+  YATZY_REFUSAL_NOT_YOUR_ENTRY = 6;
+}

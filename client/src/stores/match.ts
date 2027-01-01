@@ -25,10 +25,8 @@ import { useToastStore } from "./toasts";
 import { errorMessage } from "@/util/error-message";
 import { sameIdentity } from "@/util/players";
 
-export interface LocalSeat {
-  /** `null` for the local player. */
-  bot: BotKind | null;
-}
+/** A seat of a match on this device: a bot, or a person (several may pass the device round). */
+export type LocalSeat = { readonly bot: BotKind } | { readonly bot: null; readonly name: string };
 
 /** Play again on this device goes on with the series of the same table; any other start begins one. */
 export type LocalSeries = "new" | "continued";
@@ -69,15 +67,11 @@ export const useMatchStore = defineStore("match", () => {
     return created;
   }
 
-  /** Offline match: you plus built-in bots, authority in a Web Worker. */
-  function startLocal(
-    picked: GameSettings,
-    seats: LocalSeat[],
-    playerName: string,
-    series: LocalSeries = "new",
-  ): void {
+  /** Offline match: the people here and built-in bots, authority in a Web Worker. */
+  function startLocal(picked: GameSettings, seats: readonly LocalSeat[], series: LocalSeries = "new"): void {
     if (series === "new") localSeries.value = null;
     const settings = pluginBySettings(picked.game.case)?.settingsForNewMatch?.(picked) ?? picked;
+    const seatsHere = seats.flatMap((seat, slot) => (seat.bot === null ? [slot] : []));
     const header = create(MatchHeaderSchema, {
       matchId: "local",
       settings,
@@ -88,20 +82,19 @@ export const useMatchStore = defineStore("match", () => {
         slot,
         player: {
           kind: seat.bot ? IdentityKind.BUILT_IN_BOT : IdentityKind.GUEST,
-          id: seat.bot ? `bot-${slot}` : "you",
+          // The first person is whoever's device it is; ids tell namesakes apart.
+          id: seat.bot ? `bot-${slot}` : slot === seatsHere[0] ? "you" : `here-${slot}`,
           // Bots count from 1 whether or not the person here holds a seat.
           displayName: seat.bot
             ? `Bot ${seats.slice(0, slot + 1).filter((earlier) => earlier.bot).length}`
-            : playerName || t.common.youName,
+            : seat.name,
           // The signed-in player's picture, so boards that show avatars show theirs offline too.
-          avatarUrl: seat.bot ? "" : (connection.identity?.avatarUrl ?? ""),
+          avatarUrl: slot === seatsHere[0] ? (connection.identity?.avatarUrl ?? "") : "",
         },
         botKind: seat.bot ?? undefined,
       })),
     });
-    // No seat of one's own: watching bots play.
-    const mySlot = seats.findIndex((seat) => seat.bot === null);
-    run(new LocalMatchSource(header, mySlot < 0 ? null : mySlot));
+    run(new LocalMatchSource(header, seatsHere));
   }
 
   // A local match counts in its series once it ends, and once only: its result may be set twice

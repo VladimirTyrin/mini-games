@@ -34,6 +34,10 @@ pub trait DynAuthority: Send + std::fmt::Debug {
     fn has_left_play(&self, _slot: Slot) -> bool {
         false
     }
+    /// See `mg_core::Game::settle_ms`.
+    fn settle_ms(&self) -> u32 {
+        0
+    }
     /// What `slot` may see of the game's secret, for that seat's connection only.
     fn seat_secret(&self, _slot: Slot) -> Option<proto::GameSeatSecret> {
         None

@@ -32,6 +32,7 @@ export const match: Messages["match"] = {
     gameOver: "Игра окончена",
     youWin: "Победа",
     youLose: "Поражение",
+    namedWinners: (names: string) => `Победа: ${names}`,
     draw: "Ничья",
     victory: "Победа",
     show: "показать итог",
@@ -95,6 +96,9 @@ export const match: Messages["match"] = {
     opponent: (number: number) => `Соперник ${number}`,
     remove: (name: string) => `Убрать: ${name}`,
     add: "Добавить соперника",
+    addBot: "Добавить бота",
+    addPerson: "Добавить игрока на этом устройстве",
+    nameOf: (number: number) => `Имя игрока ${number}`,
     watching: "Зритель:",
   },
   form: {

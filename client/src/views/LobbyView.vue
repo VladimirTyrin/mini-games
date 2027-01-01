@@ -22,7 +22,7 @@ import { ChatScope, LobbyPhase } from "@/proto/minigames/v2/lobby_pb";
 import { useConnectionStore } from "@/stores/connection";
 import { accountOf, useFriendsStore } from "@/stores/friends";
 import { useLobbyStore } from "@/stores/lobby";
-import { useMatchStore } from "@/stores/match";
+import { type LocalSeat, useMatchStore } from "@/stores/match";
 import { usePrefsStore } from "@/stores/prefs";
 import { sameIdentity } from "@/util/players";
 import { settingsProblemText } from "@/util/refusal-text";
@@ -43,7 +43,12 @@ const facts = computed(() =>
     : [],
 );
 const info = computed(() => gameCatalog().find((game) => game.id === plugin.value?.id));
-const availableBots = computed(() => (plugin.value && info.value?.hasBots ? botKinds(plugin.value.id) : []));
+const takesBots = computed(
+  () => !state.value?.settings || (plugin.value?.takesBots?.(state.value.settings) ?? true),
+);
+const availableBots = computed(() =>
+  plugin.value && info.value?.hasBots && takesBots.value ? botKinds(plugin.value.id) : [],
+);
 const mySeat = computed(() => (lobby.mySeatIndex >= 0 ? state.value?.seats[lobby.mySeatIndex] : undefined));
 const humanSeats = computed(() => state.value?.seats.filter((seat) => !seat.botKind).length ?? 0);
 /** Seats the settings must suit: everyone seated now (some rules depend on it). */
@@ -97,6 +102,10 @@ async function saveSettings(): Promise<void> {
     .catch(() => undefined);
 }
 
+/** Bots seated for settings whose games they cannot play (Yatzy's real dice). */
+const botsCannotPlay = computed(
+  () => !takesBots.value && (state.value?.seats.some((seat) => seat.botKind !== undefined) ?? false),
+);
 /** Nobody else is here: play locally instead (no ping, works offline). */
 /** The score of the matches these players played in a row here. */
 const series = computed(() => {
@@ -112,10 +121,12 @@ async function start(): Promise<void> {
   const current = state.value;
   if (!current?.settings) return;
   if (startsLocally.value) {
-    const seats = current.seats.map((seat) => ({ bot: seat.botKind ?? null }));
+    const seats = current.seats.map((seat): LocalSeat =>
+      seat.botKind ? { bot: seat.botKind } : { bot: null, name: connection.givenName },
+    );
     const settings = current.settings;
     await lobby.leave();
-    match.startLocal(settings, seats, connection.playerName);
+    match.startLocal(settings, seats);
     return;
   }
   await lobby.start().catch(() => undefined);
@@ -338,11 +349,14 @@ function kick(): void {
         <p v-else-if="canStart && startProblem" class="ml-auto text-sm text-rose-300">
           {{ settingsProblemText(startProblem) }} {{ t.lobby.editSettingsToStart }}
         </p>
+        <p v-else-if="canStart && botsCannotPlay" class="ml-auto text-sm text-rose-300">
+          {{ t.lobby.botsCannotPlay }}
+        </p>
         <button
           v-if="canStart"
           class="rounded bg-emerald-600 px-6 py-2 font-semibold disabled:opacity-50"
-          :class="startProblem || startPausedForUpdate ? '' : 'ml-auto'"
-          :disabled="!!startProblem || startPausedForUpdate"
+          :class="startProblem || startPausedForUpdate || botsCannotPlay ? '' : 'ml-auto'"
+          :disabled="!!startProblem || startPausedForUpdate || botsCannotPlay"
           @click="start"
         >
           {{ startsLocally ? t.lobby.startOffline : t.lobby.start }}

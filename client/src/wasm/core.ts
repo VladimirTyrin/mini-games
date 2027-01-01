@@ -189,6 +189,11 @@ export class Mirror {
     return this.inner.tickMs();
   }
 
+  /** How long the last change plays out on screen (dice still rolling). */
+  get settleMs(): number {
+    return this.inner.settleMs();
+  }
+
   get isFinished(): boolean {
     return this.inner.isFinished();
   }

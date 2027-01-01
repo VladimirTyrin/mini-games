@@ -20,6 +20,7 @@ import { wordHunt } from "./games/word-hunt";
 import { checkers } from "./games/checkers";
 import { seaBattle } from "./games/sea-battle";
 import { sudoku } from "./games/sudoku";
+import { yatzy } from "./games/yatzy";
 // xtask:imports
 
 /** The source of every text: Russian (and any language after it) has this shape. */
@@ -47,6 +48,7 @@ export const en = {
     checkers,
     seaBattle,
     sudoku,
+    yatzy,
     // xtask:games
   },
 };
