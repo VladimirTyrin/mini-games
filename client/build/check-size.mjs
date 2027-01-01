@@ -21,10 +21,10 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
 // ninth game (Sudoku: grid, digit pad, stats, schemas, texts in both languages) past 285,
 // the tenth (Yatzy: table, three ways to play, tumbling dice, several people on one device) past 300.
 // wasm: 305 held ten games; TicTacToe's strong bot (docs/bots.md) took it past that, the code of
-// its intuition bot past 310. The network of that bot (213 KiB) is not counted: it is a file of its
-// own, fetched only when the bot plays.
+// its intuition bot past 310, Snake's neural bot past 315. The networks of those bots (213 and 381
+// KiB) are not counted: they are files of their own, each fetched only when its bot plays.
 // These grow only with a feature worth it: a new game is one, bloat is not.
-const budgetsKiB = { js: 315, wasm: 315, css: 30 };
+const budgetsKiB = { js: 315, wasm: 325, css: 30 };
 const totals = { js: 0, wasm: 0, css: 0 };
 const assetName = /[\w.-]+\.(?:js|wasm|css)\b/g;
 

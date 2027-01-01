@@ -10,17 +10,15 @@ pub enum LabBot {
     Zero,
     /// The same with several times more.
     ZeroLong,
-    /// The network alone, as trained: what `intuition` has in whole numbers.
+    /// The network alone, as trained: what `intuition` and Snake's `neural` have in whole numbers.
     Policy,
-    /// Snake: a network that steers by what it sees around its head.
-    Neural,
 }
 
 impl LabBot {
     pub(crate) fn all(game: GameKind) -> &'static [Self] {
         match game {
             GameKind::TicTacToe => &[Self::Lines, Self::Zero, Self::ZeroLong, Self::Policy],
-            GameKind::Snake => &[Self::Neural],
+            GameKind::Snake => &[Self::Policy],
             _ => &[],
         }
     }
@@ -31,14 +29,13 @@ impl LabBot {
             Self::Zero => "zero",
             Self::ZeroLong => "zero-long",
             Self::Policy => "policy",
-            Self::Neural => "neural",
         }
     }
 
     pub(crate) fn has_net(self) -> bool {
         match self {
             Self::Lines => false,
-            Self::Zero | Self::ZeroLong | Self::Policy | Self::Neural => true,
+            Self::Zero | Self::ZeroLong | Self::Policy => true,
         }
     }
 
@@ -48,7 +45,7 @@ impl LabBot {
             Self::Lines => STRONG_BOT_BUDGET,
             Self::Zero => 100,
             Self::ZeroLong => 800,
-            Self::Policy | Self::Neural => 0,
+            Self::Policy => 0,
         }
     }
 }

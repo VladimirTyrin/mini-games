@@ -47,6 +47,8 @@ enum SnakeBotKind {
   SNAKE_BOT_KIND_CAREFUL = 3;
   // Tries its moves against the nearest rivals' and races them for the field.
   SNAKE_BOT_KIND_STRONG = 4;
+  // A small neural network that steers by what the snake sees around its head.
+  SNAKE_BOT_KIND_NEURAL = 5;
 }
 
 // Ranges are enforced by the game: sizes 10..=100, max food 1..=50, spawn chance 1..=1000 per

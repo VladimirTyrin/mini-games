@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 mg-core.workspace = true
 mg-protocol.workspace = true
 mg-registry.workspace = true
+mg-snake.workspace = true
 mg-tictactoe.workspace = true
 prost.workspace = true
 # Must match the installed wasm-bindgen-cli exactly.

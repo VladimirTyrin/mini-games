@@ -30,7 +30,10 @@ class Tick:
 
 
 class Gym:
-    def __init__(self, program: Path, tables: int, chairs: int, *options: str) -> None:
+    def __init__(
+        self, program: Path, tables: int, chairs: int, *options: str, device: str = "cuda"
+    ) -> None:
+        self.device = device
         self.chairs = tables * chairs
         command = [str(program), "--tables", str(tables), "--chairs", str(chairs), *options]
         self.process = subprocess.Popen(
@@ -38,7 +41,9 @@ class Gym:
         )
         per_chair = 4 + 4 + 4 * NUMBERS + PLANES * SIDE * SIDE
         # Pinned memory reaches the graphics card while the processor goes on.
-        self.buffer = torch.empty(self.chairs * per_chair, dtype=torch.uint8).pin_memory()
+        self.buffer = torch.empty(
+            self.chairs * per_chair, dtype=torch.uint8, pin_memory=device == "cuda"
+        )
         self.seen: Tick | None = None
 
     def __enter__(self) -> "Gym":
@@ -66,7 +71,7 @@ class Gym:
         view = memoryview(self.buffer.numpy()).cast("B")
         if self.process.stdout.readinto(view) != len(view):
             raise RuntimeError("the gym is gone")
-        everything = self.buffer.cuda()
+        everything = self.buffer.to(self.device)
         count = self.chairs
         flags = everything[: 4 * count].view(4, count)
         reward = everything[4 * count : 8 * count].view(torch.float32)

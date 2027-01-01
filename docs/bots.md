@@ -6,7 +6,7 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
 | Learned bots for TicTacToe (`lines`, `zero`, `policy`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
-| Learned bot for Snake (`neural`) | `crates/lab/snake`, trained by `ml/snake` | the game crate; the arena only |
+| Snake's `neural` with its network before rounding (`policy`), and the games it learns in | `crates/lab/snake`, trained by `ml/snake` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
 
@@ -39,7 +39,7 @@ average length: 28.4 ticks
 - `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
   for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
 - `--bots` lists one bot per seat (names: the game's bot kinds and its learned bots, e.g.
-  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong`, `neural` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
@@ -190,20 +190,25 @@ cp net.bin crates/lab/tictactoe/models/net.bin
 - The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
   size is refused.
 
-## A snake that learned to play
+## Snake's `neural` bot
 
-`crates/lab/snake` holds the bot `neural`, `ml/snake` its trainers. It plays in the arena only, on
-any settings:
+`crates/games/snake/src/bots/neural`: a snake that learned to play, on any settings. `ml/snake` holds
+its trainers.
 
 ```bash
 cargo run --release -p mg-arena -- --game snake --bots neural,strong,strong,strong --games 200
 ```
 
-A small network (387,028 weights, well under a millisecond a move) steers by what the snake sees
+A small network (387,028 weights, a third of a millisecond a move) steers by what the snake sees
 right now: no search, no copies of the game. It sees a square of 21×21 cells around its head, turned
 so that the snake always heads up (`Sight`): in how many ticks each cell clears, its own body, rivals'
 heads and where they may go, food; and a few numbers, such as its length and its lead. It answers
 with left, straight on or right. Only ending a match already won is written by hand.
+
+Like `intuition`'s, the network (`models/neural.bin`, 381 KB) is in whole numbers, a byte per weight
+(`mg_core::small_net`), and the browser fetches it when the bot first plays. `policy` in the arena is
+the same network before rounding (`crates/lab/snake`): it turns otherwise once in fifty moves, where two turns look
+about as good.
 
 The network in the repository learned for four hours and is stronger than `strong`, the best of the
 built-in bots, which looks ahead. One of its tricks: when it is ahead on points, it rams the rival's
@@ -227,6 +232,7 @@ python ml/snake/train.py play --start first.pt --gym target/release/snake-gym --
   --with-bots 80 --longest-game 6000
 python ml/snake/exam.py net.pt --gym target/release/snake-gym
 python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
+python ml/snake/quantize.py net.pt crates/games/snake/models/neural.bin --gym target/release/snake-gym
 ```
 
 - `snake-gym` plays a thousand games side by side and talks to the trainer through its input and
@@ -237,8 +243,8 @@ python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
   little.
 - The reward is mostly for winning; a little for food and for outliving others, and dying costs.
 - `exam.py` is a quick check that calls long games off, so the arena has the last word.
-  `neural@net.bin` there is the bot with that network.
-- The shape of the network is written in `net.py` and in `net.rs`; a file of another size is refused.
+  `policy@net.bin` there is the bot with that network.
+- The shape of the network is written in `net.py`, in `net.rs` and in `steering_net.rs`; a file of another size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)
 

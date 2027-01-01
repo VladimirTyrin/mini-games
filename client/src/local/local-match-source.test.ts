@@ -1,17 +1,19 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { BotKindSchema } from "@/proto/minigames/v2/game_pb";
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
+import { SnakeBotKind } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeBotKind } from "@/proto/minigames/v2/tictactoe_pb";
 
 import { LocalMatchSource } from "./local-match-source";
-import type { FromWorker, ToWorker } from "./worker-protocol";
+import type { BotNetwork, FromWorker, ToWorker } from "./worker-protocol";
 
 /** Records what the source posts; the test plays the worker. */
 class FakeWorker {
   static last: FakeWorker | null = null;
   readonly posted: ToWorker["type"][] = [];
-  needsIntuitionNet: boolean | null = null;
+  botNetworks: readonly BotNetwork[] | null = null;
   /** Whose the submitted commands were. */
   readonly submittedBy: number[] = [];
   onmessage: ((event: { data: FromWorker }) => void) | null = null;
@@ -22,7 +24,7 @@ class FakeWorker {
   postMessage(message: ToWorker): void {
     this.posted.push(message.type);
     if (message.type === "submit") this.submittedBy.push(message.slot);
-    if (message.type === "start") this.needsIntuitionNet = message.needsIntuitionNet;
+    if (message.type === "start") this.botNetworks = message.botNetworks;
   }
   reply(message: FromWorker): void {
     this.onmessage?.({ data: message });
@@ -137,17 +139,21 @@ describe("LocalMatchSource", () => {
     expect(ended).toEqual([null]);
   });
 
-  it("asks for the network of the intuition bot only when the bot is at the table", () => {
-    const starting = (bot: TicTacToeBotKind): boolean | null | undefined => {
+  it("asks for a bot's network only when the bot is at the table, and once", () => {
+    type Bot = NonNullable<MessageInitShape<typeof BotKindSchema>["game"]>;
+    const starting = (...bots: Bot[]): readonly BotNetwork[] | null | undefined => {
       const header = create(MatchHeaderSchema, {
-        seats: [{}, { botKind: { game: { case: "tictactoe", value: bot } } }],
+        seats: [{}, ...bots.map((game) => ({ botKind: { game } }))],
       });
       new LocalMatchSource(header, [0]).start();
-      return FakeWorker.last?.needsIntuitionNet;
+      return FakeWorker.last?.botNetworks;
     };
 
-    expect(starting(TicTacToeBotKind.STRONG)).toBe(false);
-    expect(starting(TicTacToeBotKind.INTUITION)).toBe(true);
+    expect(starting({ case: "tictactoe", value: TicTacToeBotKind.STRONG })).toEqual([]);
+    expect(starting({ case: "tictactoe", value: TicTacToeBotKind.INTUITION })).toEqual(["intuition"]);
+    expect(starting({ case: "snake", value: SnakeBotKind.STRONG })).toEqual([]);
+    const neural: Bot = { case: "snake", value: SnakeBotKind.NEURAL };
+    expect(starting(neural, neural)).toEqual(["neural"]);
   });
 
   it("says that a bot did not download", () => {

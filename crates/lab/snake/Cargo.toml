@@ -1,6 +1,6 @@
 [package]
 name = "mg-snake-lab"
-description = "Snake bots that learn to play, for the arena only, and the games they learn in"
+description = "The games Snake's neural bot learns in, and its network as trained"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,3 +19,6 @@ mg-snake.workspace = true
 clap.workspace = true
 ndarray = "0.16"
 thiserror = "2"
+
+[dev-dependencies]
+mg-snake = { workspace = true, features = ["bundled-net"] }

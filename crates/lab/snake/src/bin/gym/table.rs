@@ -1,8 +1,9 @@
 use mg_core::{
     Bot, Budget, CoreRng, Game, GameSettings, HasBots, PlayerKind, PlayerSpec, Slot, Viewer,
 };
-use mg_snake::{BotKind, Command, DeadSnakeBehavior, Settings, Snake, View, WallCollisionMode};
-use mg_snake_lab::{Sight, Turn};
+use mg_snake::{
+    BotKind, Command, DeadSnakeBehavior, Settings, Sight, Snake, Turn, View, WallCollisionMode,
+};
 
 use crate::chair::Chair;
 use crate::{Cli, Failure};
@@ -23,6 +24,8 @@ pub(crate) struct Table {
     ticks: u32,
     /// By seat; the trainer plays where there is none.
     bots: Vec<Option<BuiltIn>>,
+    /// Whose snake each of the first chairs has; the others are idle.
+    seats: Vec<Slot>,
     chairs: Vec<Chair>,
 }
 
@@ -53,6 +56,7 @@ impl Table {
         let mut table = Self {
             cli: cli.clone(),
             view: seating.game.view(Viewer::Spectator),
+            seats: seating.trainer_seats(),
             game: seating.game,
             bots: seating.bots,
             rng,
@@ -69,16 +73,17 @@ impl Table {
 
     pub(crate) fn play_tick(&mut self, turns: &[Turn]) -> Result<(), Failure> {
         let mut commands: Vec<(Slot, Command)> = Vec::new();
-        for ((slot, bot), turn) in Slot::all(self.bots.len()).zip(&mut self.bots).zip(turns) {
-            let command = match bot {
-                Some(bot) => bot.decide(&self.game, slot, &mut self.rng),
-                None => self
-                    .view
-                    .snakes
-                    .get(slot.index())
-                    .filter(|snake| snake.is_alive())
-                    .and_then(|snake| turn.command(snake.direction)),
-            };
+        for (slot, bot) in Slot::all(self.bots.len()).zip(&mut self.bots) {
+            let command = bot
+                .as_mut()
+                .and_then(|bot| bot.decide(&self.game, slot, &mut self.rng));
+            commands.extend(command.map(|command| (slot, command)));
+        }
+        for (&slot, turn) in self.seats.iter().zip(turns) {
+            let snake = self.view.snakes.get(slot.index());
+            let command = snake
+                .filter(|snake| snake.is_alive())
+                .and_then(|snake| turn.command(snake.direction));
             commands.extend(command.map(|command| (slot, command)));
         }
         for (slot, command) in commands {
@@ -109,6 +114,7 @@ impl Table {
                 chair.is_over |= chair.sight.is_some();
             }
             let seating = Seating::draw(&self.cli, &mut self.rng)?;
+            self.seats = seating.trainer_seats();
             self.game = seating.game;
             self.bots = seating.bots;
             self.view = self.game.view(Viewer::Spectator);
@@ -126,10 +132,13 @@ impl Table {
         };
         let seats = after.snakes.len();
         let deaths = (0..seats).filter(|&index| died(index)).count();
-        for (index, chair) in self.chairs.iter_mut().enumerate() {
+        for chair in &mut self.chairs {
             chair.reward = 0.0;
             chair.is_over = false;
             chair.has_won = false;
+        }
+        for (chair, slot) in self.chairs.iter_mut().zip(&self.seats) {
+            let index = slot.index();
             let (Some(before), Some(snake), true) = (
                 self.view.snakes.get(index),
                 after.snakes.get(index),
@@ -160,17 +169,12 @@ impl Table {
     /// Shows every snake of the trainer the field as it is now.
     fn look(&mut self) {
         for (index, chair) in self.chairs.iter_mut().enumerate() {
-            let slot = Slot::try_from(index)
-                .ok()
-                .filter(|_| matches!(self.bots.get(index), Some(None)));
+            let slot = self.seats.get(index).copied();
             chair.sight = slot.and_then(|slot| Sight::of(&self.view, slot));
             chair.advice = None;
-            if let (true, Some(slot), Some(snake), Some(_)) = (
-                self.cli.teacher,
-                slot,
-                self.view.snakes.get(index),
-                &chair.sight,
-            ) {
+            if let (true, Some(slot), Some(_)) = (self.cli.teacher, slot, &chair.sight)
+                && let Some(snake) = self.view.snakes.get(slot.index())
+            {
                 let command = BuiltIn::new(BotKind::Strong).decide(&self.game, slot, &mut self.rng);
                 chair.advice = Some(Turn::of_command(command.as_ref(), snake.direction));
             }
@@ -192,25 +196,28 @@ impl Seating {
         } else {
             Settings::default()
         };
-        let most = u32::try_from(cli.chairs)?;
-        let seats = if cli.exam {
-            cli.chairs
-        } else {
-            rng.range_inclusive(2.min(most), most) as usize
-        };
+        let chairs = u32::try_from(cli.chairs)?;
         let has_bots = cli.exam || rng.chance(cli.with_bots, 100);
+        let seats = match (cli.exam, has_bots) {
+            (true, _) => chairs,
+            (false, true) => seats_with_bots(rng),
+            (false, false) => rng.range_inclusive(2.min(chairs), chairs),
+        } as usize;
         // The first seat of the shuffled ones is always the trainer's.
         let mut order: Vec<usize> = (0..seats).collect();
         rng.shuffle(&mut order);
         let mut bots: Vec<Option<BuiltIn>> = (0..seats).map(|_| None).collect();
+        let mut chairs_taken = 1;
         for &seat in order.iter().skip(1) {
-            if !has_bots || !(cli.exam || rng.chance(2, 3)) {
+            let is_bot = has_bots && (cli.exam || rng.chance(2, 3));
+            if !is_bot && chairs_taken < cli.chairs {
+                chairs_taken += 1;
                 continue;
             }
-            let kind = if cli.exam || rng.chance(4, 5) {
+            let kind = if cli.exam {
                 BotKind::Strong
             } else {
-                BotKind::Careful
+                rival(rng)
             };
             if let Some(place) = bots.get_mut(seat) {
                 *place = Some(BuiltIn::new(kind));
@@ -227,18 +234,58 @@ impl Seating {
             bots,
         })
     }
+
+    fn trainer_seats(&self) -> Vec<Slot> {
+        Slot::all(self.bots.len())
+            .zip(&self.bots)
+            .filter(|(_, bot)| bot.is_none())
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+}
+
+/// Alone, a duel, a few or a crowd. A snake alone lives for long, so it is drawn seldom.
+fn seats_with_bots(rng: &mut CoreRng) -> u32 {
+    match rng.range_inclusive(1, 100) {
+        1..=6 => 1,
+        7..=42 => 2,
+        43..=70 => rng.range_inclusive(3, 4),
+        _ => rng.range_inclusive(5, 10),
+    }
+}
+
+fn rival(rng: &mut CoreRng) -> BotKind {
+    match rng.range_inclusive(1, 20) {
+        1..=15 => BotKind::Strong,
+        16..=18 => BotKind::Careful,
+        19 => BotKind::Efficient,
+        _ => BotKind::Random,
+    }
 }
 
 fn other_settings(rng: &mut CoreRng) -> Result<Settings, Failure> {
     let mut raw = Settings::default().to_raw();
-    raw.field_width = rng.range_inclusive(10, 30);
-    raw.field_height = rng.range_inclusive(10, 30);
+    // Small fields play quite differently, so they come up more often than their share.
+    let (least, most) = match rng.range_inclusive(1, 10) {
+        1..=4 => (10, 13),
+        5..=9 => (10, 30),
+        _ => (30, 50),
+    };
+    raw.field_width = rng.range_inclusive(least, most);
+    raw.field_height = rng.range_inclusive(least, most);
     if rng.chance(1, 2) {
         raw.wall_collision_mode = WallCollisionMode::Death;
     }
-    if rng.chance(1, 4) {
+    if rng.chance(1, 3) {
         raw.dead_snake_behavior = DeadSnakeBehavior::StayOnField;
     }
-    raw.max_food_count = rng.range_inclusive(1, 5);
+    raw.max_food_count = if rng.chance(1, 2) {
+        1
+    } else {
+        rng.range_inclusive(2, 10)
+    };
+    if rng.chance(1, 4) {
+        raw.food_spawn_permille = rng.range_inclusive(20, 300);
+    }
     Ok(Settings::parse(raw)?)
 }

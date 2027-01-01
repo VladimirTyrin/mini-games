@@ -66,6 +66,7 @@ mod viewer;
 
 #[cfg(any(test, feature = "conformance"))]
 pub mod conformance;
+pub mod small_net;
 
 pub use authority::Authority;
 pub use awaiting::Awaiting;

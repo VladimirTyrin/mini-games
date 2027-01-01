@@ -2,8 +2,9 @@
 // Runs the match authority (rules, bots, randomness) off the main thread so a minimax search
 // never janks rendering.
 
-import init, { LocalHost, loadIntuitionNet } from "@/wasm/pkg/mg_wasm";
+import init, { LocalHost, loadIntuitionNet, loadNeuralNet } from "@/wasm/pkg/mg_wasm";
 import intuitionNetUrl from "@/wasm/pkg/intuition.bin?url";
+import neuralNetUrl from "@/wasm/pkg/neural.bin?url";
 import wasmUrl from "@/wasm/pkg/mg_wasm_bg.wasm?url";
 
 import { toBinary } from "@bufbuild/protobuf";
@@ -11,7 +12,7 @@ import { toBinary } from "@bufbuild/protobuf";
 import { commonRefusal } from "@/match/common-refusal";
 import { CommonRefusal, RefusalSchema } from "@/proto/minigames/v2/refusal_pb";
 
-import type { FromWorker, ToWorker } from "./worker-protocol";
+import type { BotNetwork, FromWorker, ToWorker } from "./worker-protocol";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -101,28 +102,33 @@ function stopTicker(): void {
 }
 
 /**
- * The address has the hash of the contents in it, so the browser and the service worker keep the
- * file for good, and fetch another only when the network itself changed.
+ * The addresses have the hash of the contents in them, so the browser and the service worker keep
+ * the files for good, and fetch another only when the network itself changed.
  */
-async function fetchIntuitionNet(): Promise<Uint8Array> {
-  const response = await fetch(intuitionNetUrl);
-  if (!response.ok) throw new Error(`${intuitionNetUrl}: HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+const BOT_NETWORKS: Record<BotNetwork, { url: string; load: (net: Uint8Array) => void }> = {
+  intuition: { url: intuitionNetUrl, load: loadIntuitionNet },
+  neural: { url: neuralNetUrl, load: loadNeuralNet },
+};
+
+/** The core takes the network once it is there itself. */
+async function loadBotNetwork(network: BotNetwork, core: Promise<unknown>): Promise<void> {
+  const { url, load } = BOT_NETWORKS[network];
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const net = new Uint8Array(await response.arrayBuffer());
+  await core;
+  load(net);
 }
 
 async function handle(message: ToWorker): Promise<void> {
   switch (message.type) {
     case "start": {
       const core = init({ module_or_path: wasmUrl });
-      if (message.needsIntuitionNet) {
-        try {
-          const net = await fetchIntuitionNet();
-          await core;
-          loadIntuitionNet(net);
-        } catch (error) {
-          post({ type: "botDownloadFailed", message: describe(error) });
-          break;
-        }
+      try {
+        await Promise.all(message.botNetworks.map((network) => loadBotNetwork(network, core)));
+      } catch (error) {
+        post({ type: "botDownloadFailed", message: describe(error) });
+        break;
       }
       await core;
       host = new LocalHost(message.header, message.seedHigh, message.seedLow);

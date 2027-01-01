@@ -2,9 +2,9 @@
 
 use mg_core::{CoreRng, Game, GameSettings, PlayerKind, PlayerSpec, Slot, Viewer};
 use mg_snake::{
-    DeadSnakeBehavior, Direction, Point, Settings, Snake, SnakeView, View, WallCollisionMode,
+    DeadSnakeBehavior, Direction, Point, SIGHT_SIDE, Settings, Sight, Snake, SnakeView, Turn, View,
+    WallCollisionMode,
 };
-use mg_snake_lab::{SIGHT_SIDE, Sight, Turn};
 
 const REACH: i32 = SIGHT_SIDE as i32 / 2;
 const CLEARING: usize = 0;

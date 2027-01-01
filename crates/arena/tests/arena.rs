@@ -167,7 +167,7 @@ fn replays_of_learned_bots_play_to_their_end() {
     tictactoe.settings = mg_registry::default_settings(GameKind::TicTacToe);
     let snake = ArenaConfig {
         settings: mg_registry::default_settings(GameKind::Snake),
-        bots: ["random", "neural"]
+        bots: ["random", "policy"]
             .map(|name| ArenaBot::find(GameKind::Snake, name).unwrap())
             .into(),
         max_ticks: Tick::new(10_000),
@@ -225,7 +225,7 @@ fn learned_bots_refuse_a_board_they_do_not_know() {
 fn the_learned_snake_plays_with_the_built_in_ones() {
     let mut config = tictactoe_config(&[], 4, 5, 2);
     config.settings = mg_registry::default_settings(GameKind::Snake);
-    config.bots = ["neural", "careful", "random"]
+    config.bots = ["policy", "careful", "random"]
         .into_iter()
         .map(|name| ArenaBot::find(GameKind::Snake, name).unwrap())
         .collect();
@@ -234,7 +234,7 @@ fn the_learned_snake_plays_with_the_built_in_ones() {
         report.bots.iter().all(|bot| bot.finished() == 4),
         "{report}"
     );
-    assert!(ArenaBot::find(GameKind::Snake, "policy").is_err());
+    assert!(ArenaBot::find(GameKind::Snake, "zero").is_err());
 }
 
 #[test]

@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use mg_core::{Bot, Budget, CoreRng, Game, Slot, Viewer};
-use mg_snake::{Command, Snake};
+use mg_snake::{Command, Sight, Snake, Turn};
 
 use crate::net::Net;
-use crate::sight::Sight;
-use crate::turn::Turn;
 
 /// Turns where the net likes it best at first sight, without looking ahead. The one thing it does
 /// not leave to the net is ending a match that is won.

@@ -1,8 +1,8 @@
 //! Many snake games side by side for the trainers in `ml/snake`, which play through the pipes: a
 //! tick of every game goes out, the turns of its snakes come in.
 //!
-//! The chairs are `--tables` times `--chairs`; one that nobody the trainer plays for sits in, or
-//! whose snake is dead, is idle. Per tick, over all chairs one array after the other,
+//! The chairs are `--tables` times `--chairs`, the snakes the trainer plays for; a chair without
+//! one, or whose snake is dead, is idle. Per tick, over all chairs one array after the other,
 //! little-endian:
 //!
 //! | Array | Type | What |
@@ -12,8 +12,8 @@
 //! | won | `u8` | 1 when it did so by winning |
 //! | advice | `u8` | the turn the teacher would make, as below; 3 without one |
 //! | reward | `f32` | for the last turn |
-//! | numbers | `f32` × `NUMBERS` | [`mg_snake_lab::Sight::numbers`] |
-//! | cells | `u8` × `SIGHT_BYTES` | [`mg_snake_lab::Sight::cells`] |
+//! | numbers | `f32` × `NUMBERS` | [`mg_snake::Sight::numbers`], one being 1.0 |
+//! | cells | `u8` × `SIGHT_BYTES` | [`mg_snake::Sight::cells`] |
 //!
 //! The answer is a `u8` per chair: 0 left, 1 straight on, 2 right.
 
@@ -24,7 +24,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::num::NonZeroUsize;
 
 use clap::Parser;
-use mg_snake_lab::Turn;
+use mg_snake::Turn;
 
 use crate::chair::Chair;
 use crate::table::Table;
@@ -33,12 +33,12 @@ use crate::table::Table;
 pub(crate) struct Cli {
     #[arg(long, default_value_t = 1024)]
     tables: usize,
-    /// At a table, at most.
+    /// Snakes of the trainer at a table, at most; built-in bots may take more seats.
     #[arg(long, default_value_t = 4)]
     chairs: usize,
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// Percent of tables where built-in bots take some of the seats.
+    /// Percent of tables where built-in bots take some of the seats: up to ten snakes, or one alone.
     #[arg(long, default_value_t = 0)]
     with_bots: u32,
     /// Percent of tables with settings other than the game's own.

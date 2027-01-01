@@ -1,4 +1,4 @@
-use mg_snake_lab::{NUMBERS, SIGHT_BYTES, Sight, Turn};
+use mg_snake::{NUMBERS, SIGHT_BYTES, Sight, Turn};
 
 static DARKNESS: [u8; SIGHT_BYTES] = [0; SIGHT_BYTES];
 
@@ -24,9 +24,11 @@ impl Chair {
     }
 
     pub(crate) fn numbers(&self) -> [f32; NUMBERS] {
-        self.sight
-            .as_ref()
-            .map_or([0.0; NUMBERS], |sight| sight.numbers)
+        self.sight.as_ref().map_or([0.0; NUMBERS], |sight| {
+            sight
+                .numbers
+                .map(|number| number as f32 / Sight::ONE as f32)
+        })
     }
 
     pub(crate) fn cells(&self) -> &[u8] {

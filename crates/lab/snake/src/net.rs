@@ -1,11 +1,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use mg_snake::{NUMBERS, SIGHT_SIDE, Sight};
 use ndarray::linalg::general_mat_mul;
 use ndarray::{Array1, Array2, s};
 
 use crate::model_error::ModelError;
-use crate::sight::{NUMBERS, SIGHT_SIDE, Sight};
 
 const CELLS: usize = SIGHT_SIDE * SIGHT_SIDE;
 /// The planes of a [`Sight`] as the net gets them: some become several.
@@ -42,7 +42,7 @@ impl LayerShape {
     }
 }
 
-/// The trained network of the `neural` bot.
+/// The trained network of the `neural` bot, which has it in whole numbers.
 pub fn net() -> Result<Arc<Net>, ModelError> {
     Net::from_bytes(include_bytes!("../models/net.bin")).map(Arc::new)
 }
@@ -100,7 +100,7 @@ impl Net {
         })
     }
 
-    /// How good each of [`crate::Turn::ALL`] looks, as logits.
+    /// How good each of [`mg_snake::Turn::ALL`] looks, as logits.
     pub fn judge(&self, sight: &Sight) -> [f32; TURNS] {
         let inputs = inputs_of(sight);
         let (mut x, mut side) = (inputs.clone(), SIGHT_SIDE);
@@ -117,7 +117,11 @@ impl Net {
                 seen.extend((first..first + NEAR).map(|x| inputs[[y * SIGHT_SIDE + x, plane]]));
             }
         }
-        seen.extend(sight.numbers);
+        seen.extend(
+            sight
+                .numbers
+                .map(|number| number as f32 / Sight::ONE as f32),
+        );
         let mind = self.mind.apply(&Array1::from(seen)).mapv(|x| x.max(0.0));
         let turns = self.turn.apply(&mind);
         std::array::from_fn(|turn| turns[turn])

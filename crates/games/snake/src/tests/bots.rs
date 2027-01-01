@@ -330,7 +330,11 @@ fn strong_does_not_go_into_a_pocket_a_rival_may_close() {
 
 /// Plays `kinds` (one per seat) on `settings` until one snake is left or 3000 ticks pass: the
 /// winner's seat, if any.
-fn last_snake_standing(settings: crate::RawSettings, kinds: &[BotKind], seed: u64) -> Option<Slot> {
+pub(super) fn last_snake_standing(
+    settings: crate::RawSettings,
+    kinds: &[BotKind],
+    seed: u64,
+) -> Option<Slot> {
     let settings = <crate::Settings as mg_core::GameSettings>::parse(settings).unwrap();
     let bots = Slot::all(kinds.len())
         .zip(kinds)

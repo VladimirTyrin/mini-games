@@ -3,6 +3,7 @@ mod bot_moves;
 mod careful_bot;
 mod clearing_times;
 mod efficient_bot;
+mod neural;
 mod race;
 mod random_bot;
 mod solo_plan;
@@ -16,6 +17,7 @@ pub(crate) use bot_moves::{
 pub(crate) use careful_bot::CarefulBot;
 pub(crate) use clearing_times::ClearingTimes;
 pub(crate) use efficient_bot::EfficientBot;
+pub use neural::{NUMBERS, PLANES, SIGHT_BYTES, SIGHT_SIDE, Sight, Turn, load_neural_net};
 pub(crate) use race::Race;
 pub(crate) use random_bot::RandomBot;
 pub(crate) use solo_plan::solo_move;

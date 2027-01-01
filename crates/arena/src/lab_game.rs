@@ -103,7 +103,6 @@ impl LabGame for TicTacToe {
             LabBot::Lines => Box::new(LineBot::new(models.line_weights.clone())),
             LabBot::Zero | LabBot::ZeroLong => Box::new(ZeroBot::new(net)),
             LabBot::Policy => Box::new(mg_tictactoe_lab::PolicyBot::new(net)),
-            LabBot::Neural => return None,
         };
         Some(BotSeat {
             slot,
@@ -131,7 +130,7 @@ impl LabGame for Snake {
         net: Option<&Path>,
         slot: Slot,
     ) -> Option<BotSeat<Self>> {
-        (bot == LabBot::Neural).then(|| BotSeat {
+        (bot == LabBot::Policy).then(|| BotSeat {
             slot,
             bot: Box::new(mg_snake_lab::PolicyBot::new(models.get(net))),
             budget_nodes: bot.budget(),

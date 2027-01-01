@@ -1,4 +1,5 @@
-use mg_snake::{Command, Direction};
+use crate::io::Command;
+use crate::model::Direction;
 
 /// What a snake can do in a tick, from where it heads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +37,7 @@ impl Turn {
     }
 }
 
-pub(crate) fn right_of(heading: Direction) -> Direction {
+fn right_of(heading: Direction) -> Direction {
     match heading {
         Direction::Up => Direction::Right,
         Direction::Right => Direction::Down,

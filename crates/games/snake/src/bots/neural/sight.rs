@@ -1,5 +1,8 @@
 use mg_core::Slot;
-use mg_snake::{DeadSnakeBehavior, Direction, Point, SnakeView, View, WallCollisionMode};
+
+use crate::model::{Direction, Point};
+use crate::settings::{DeadSnakeBehavior, WallCollisionMode};
+use crate::view::{SnakeView, View};
 
 /// The snake sees a square of this side, its head in the middle.
 pub const SIGHT_SIDE: usize = 21;
@@ -10,16 +13,14 @@ pub const SIGHT_BYTES: usize = PLANES * SIGHT_SIDE * SIGHT_SIDE;
 pub const NUMBERS: usize = 8;
 
 const REACH: i32 = SIGHT_SIDE as i32 / 2;
-/// A wall, or the body of a dead snake.
-const NEVER_CLEARS: u8 = 255;
-
 /// The field as one snake sees it, turned so that it heads up. The square is the same whatever
 /// the field's size; on a small field without walls the same cell shows up more than once, as it
 /// does to a snake that goes round.
 #[derive(Clone, Debug)]
 pub struct Sight {
     pub cells: Box<[u8; SIGHT_BYTES]>,
-    pub numbers: [f32; NUMBERS],
+    /// In [`Sight::ONE`]s; roughly between -1 and 1 each.
+    pub numbers: [i32; NUMBERS],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +38,11 @@ enum Plane {
 }
 
 impl Sight {
+    /// Of the numbers.
+    pub const ONE: i32 = 1024;
+    /// A wall, or the body of a dead snake.
+    pub const NEVER_CLEARS: u8 = 255;
+
     /// `None` when nobody alive sits in `slot`.
     pub fn of(view: &View, slot: Slot) -> Option<Self> {
         let me = view.snakes.get(slot.index()).filter(|me| me.is_alive())?;
@@ -71,7 +77,7 @@ impl Sight {
     fn draw_walls(&mut self, eye: &Eye) {
         for cell in 0..SIGHT_SIDE * SIGHT_SIDE {
             if !eye.is_on_field(cell) {
-                self.set(Plane::Clearing, cell, NEVER_CLEARS);
+                self.set(Plane::Clearing, cell, Self::NEVER_CLEARS);
             }
         }
     }
@@ -79,9 +85,9 @@ impl Sight {
     fn draw_snake(&mut self, eye: &Eye, snake: &SnakeView, is_me: bool) {
         for (behind, &point) in snake.body.iter().enumerate() {
             let clearing = if snake.is_alive() {
-                u8::try_from(snake.body.len() - behind).unwrap_or(NEVER_CLEARS - 1)
+                u8::try_from(snake.body.len() - behind).unwrap_or(Self::NEVER_CLEARS - 1)
             } else {
-                NEVER_CLEARS
+                Self::NEVER_CLEARS
             };
             eye.each_place(point, |cell| {
                 self.set(Plane::Clearing, cell, clearing);
@@ -121,28 +127,32 @@ impl Sight {
             .cells
             .get_mut(plane as usize * SIGHT_SIDE * SIGHT_SIDE + cell)
         {
-            *place += 1;
+            *place = place.saturating_add(1);
         }
     }
 }
 
-/// Roughly between -1 and 1 each.
-fn numbers(view: &View, me: &SnakeView) -> [f32; NUMBERS] {
+fn numbers(view: &View, me: &SnakeView) -> [i32; NUMBERS] {
+    const ONE: i32 = Sight::ONE;
     let rivals = || view.snakes.iter().filter(|snake| snake.slot != me.slot);
-    let living = rivals().filter(|snake| snake.is_alive());
-    let longest = living.clone().map(|snake| snake.body.len()).max();
-    let best = rivals().map(|snake| snake.total().get()).max().unwrap_or(0);
-    let cells = f32::from(view.field_width) * f32::from(view.field_height);
-    let lead = me.total().get() as f32 - best as f32;
+    let living = || rivals().filter(|snake| snake.is_alive());
+    let length = |snake: &SnakeView| i32::try_from(snake.body.len()).unwrap_or(i32::MAX / ONE);
+    let points = |snake: &SnakeView| i32::try_from(snake.total().get()).unwrap_or(i32::MAX);
+    let longest = living().map(length).max().unwrap_or(0);
+    let best = rivals().map(points).max().unwrap_or(0);
+    let cells = i32::from(view.field_width) * i32::from(view.field_height);
+    // The side of a square field as large, times `ONE`.
+    let side = (i64::from(cells) * i64::from(ONE) * i64::from(ONE)).isqrt();
+    let yes_or_no = |is_so: bool| if is_so { ONE } else { 0 };
     [
-        me.body.len() as f32 / 30.0,
-        longest.unwrap_or(0) as f32 / 30.0,
-        living.count() as f32 / 5.0,
-        (lead / 10.0).clamp(-3.0, 3.0),
-        f32::from(u8::from(me.survival_bonus.get() > 0)),
-        me.body.len() as f32 / cells,
-        cells.sqrt() / 20.0 - 1.0,
-        f32::from(u8::from(view.food.is_empty())),
+        length(me) * ONE / 30,
+        longest * ONE / 30,
+        i32::try_from(living().count()).unwrap_or(0) * ONE / 5,
+        points(me).saturating_sub(best).clamp(-30, 30) * ONE / 10,
+        yes_or_no(me.survival_bonus.get() > 0),
+        length(me) * ONE / cells.max(1),
+        i32::try_from(side / 20).unwrap_or(0) - ONE,
+        yes_or_no(view.food.is_empty()),
     ]
 }
 

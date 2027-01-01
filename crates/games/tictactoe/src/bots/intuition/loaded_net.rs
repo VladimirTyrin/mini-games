@@ -1,6 +1,8 @@
 use std::sync::OnceLock;
 
-use super::policy_net::{PolicyNet, WrongNetSize};
+use mg_core::small_net::WrongNetSize;
+
+use super::policy_net::PolicyNet;
 
 /// The network is too big for the page's first load, so the browser brings it in when a player
 /// picks the bot; everything else has it built in (the `bundled-net` feature).
