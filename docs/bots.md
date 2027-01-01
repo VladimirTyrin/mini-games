@@ -207,7 +207,7 @@ with left, straight on or right. Only ending a match already won is written by h
 
 The network in the repository learned for four hours and is stronger than `strong`, the best of the
 built-in bots, which looks ahead. One of its tricks: when it is ahead on points, it rams the rival's
-head; both die, and the points decide.
+head; both die, and the points decide (15 % of the duels it wins against `strong`).
 
 | Against | Games won | An equal would win |
 |---|---|---|

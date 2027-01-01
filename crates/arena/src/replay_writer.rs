@@ -2,7 +2,7 @@ use std::path::Path;
 
 use mg_core::{Clock, Outcome, Slot};
 use mg_protocol::{REPLAY_FORMAT_VERSION, outcome_to_wire, proto, slot_to_wire};
-use mg_registry::DynAuthority;
+use mg_registry::{DynAuthority, create_mirror_from_header};
 use prost::Message;
 
 use crate::arena_bot::BotSource;
@@ -19,16 +19,48 @@ pub(crate) fn write_replay(
     outcome: &Outcome,
 ) -> Result<(), ArenaError> {
     let game_id = authority.kind().info().id;
+    let header = header(config, index, bots_by_slot, authority);
+    let has_learned_bots = header.seats.iter().any(|seat| seat.bot_kind.is_none());
+    let frames = if has_learned_bots {
+        hashed_for_players(&header, authority.compact_log())?
+    } else {
+        authority.compact_log().to_vec()
+    };
     let file = proto::ReplayFile {
         format_version: REPLAY_FORMAT_VERSION,
-        header: Some(header(config, index, bots_by_slot, authority)),
-        frames: authority.compact_log().to_vec(),
+        header: Some(header),
+        frames,
         end_tick: authority.next_tick().get(),
         result: Some(outcome_to_wire(outcome)),
     };
     let path = dir.join(format!("{game_id}-{index:05}.mgreplay"));
     std::fs::write(&path, file.encode_to_vec())
         .map_err(|source| ArenaError::WriteReplay { path, source })
+}
+
+/// Players of the replay know no kind for a learned bot and seat it as a person. Games may count
+/// that into the state (Snake does), so the state hashes are taken anew, with the seats they see.
+fn hashed_for_players(
+    header: &proto::MatchHeader,
+    frames: &[proto::TickFrame],
+) -> Result<Vec<proto::TickFrame>, ArenaError> {
+    let mut mirror = create_mirror_from_header(header)?;
+    let mut hashed = Vec::with_capacity(frames.len());
+    for frame in frames {
+        while mirror.next_tick().get() < frame.tick {
+            let empty = proto::TickFrame {
+                tick: mirror.next_tick().get(),
+                ..Default::default()
+            };
+            mirror.apply_frame(&empty)?;
+        }
+        let mut frame = frame.clone();
+        let had_hash = frame.state_hash.take().is_some();
+        mirror.apply_frame(&frame)?;
+        frame.state_hash = had_hash.then(|| mirror.state_hash());
+        hashed.push(frame);
+    }
+    Ok(hashed)
 }
 
 fn header(

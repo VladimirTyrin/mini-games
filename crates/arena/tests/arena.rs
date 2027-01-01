@@ -162,21 +162,31 @@ fn learned_bots_play_the_same_openings_as_the_built_in_ones() {
 }
 
 #[test]
-fn a_replay_of_a_learned_bot_plays_to_its_end() {
-    let dir = scratch_dir("arena-lab-replays");
-    let mut config = tictactoe_config(&["random", "policy"], 2, 5, 2);
-    config.settings = mg_registry::default_settings(GameKind::TicTacToe);
-    config.replays = Some(dir.clone());
-    let report = run_arena(&config).unwrap();
-    assert_eq!(report.replays_written, 2, "{report}");
-    for entry in std::fs::read_dir(&dir).unwrap() {
-        let bytes = std::fs::read(entry.unwrap().path()).unwrap();
-        let mut replay = load_replay_file(&bytes).unwrap();
-        let end = replay.log.end();
-        replay.mirror.apply_compact_log(&replay.log, end).unwrap();
-        assert!(replay.mirror.status().is_finished());
+fn replays_of_learned_bots_play_to_their_end() {
+    let mut tictactoe = tictactoe_config(&["random", "policy"], 2, 5, 2);
+    tictactoe.settings = mg_registry::default_settings(GameKind::TicTacToe);
+    let snake = ArenaConfig {
+        settings: mg_registry::default_settings(GameKind::Snake),
+        bots: ["random", "neural"]
+            .map(|name| ArenaBot::find(GameKind::Snake, name).unwrap())
+            .into(),
+        max_ticks: Tick::new(10_000),
+        ..tictactoe.clone()
+    };
+    for mut config in [tictactoe, snake] {
+        let dir = scratch_dir("arena-lab-replays");
+        config.replays = Some(dir.clone());
+        let report = run_arena(&config).unwrap();
+        assert_eq!(report.replays_written, 2, "{report}");
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+            let mut replay = load_replay_file(&bytes).unwrap();
+            let end = replay.log.end();
+            replay.mirror.apply_compact_log(&replay.log, end).unwrap();
+            assert!(replay.mirror.status().is_finished());
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

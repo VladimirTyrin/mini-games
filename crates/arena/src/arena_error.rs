@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use mg_registry::CreateError;
+use mg_registry::{ApplyError, CreateError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArenaError {
@@ -44,6 +44,8 @@ pub enum ArenaError {
     },
     #[error("cannot encode the report: {0}")]
     EncodeReport(#[source] serde_json::Error),
+    #[error("a game does not play again from its own frames: {0}")]
+    PlayAgain(#[from] ApplyError),
     #[error("cannot write replay {}: {source}", path.display())]
     WriteReplay {
         path: PathBuf,
