@@ -121,6 +121,7 @@ impl Conformance for TicTacToe {
                 budget_nodes: match kind {
                     BotKind::Minimax => CONFORMANCE_MINIMAX_BUDGET,
                     BotKind::Random => TicTacToe::default_bot_budget(kind),
+                    BotKind::Strong => 300_000,
                 },
             })
             .collect()

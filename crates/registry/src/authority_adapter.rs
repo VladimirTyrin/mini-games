@@ -1,5 +1,6 @@
 use mg_core::{
-    Authority, Awaiting, BotSeat, Clock, DecidedBotTurn, HasBots, PlayerSpec, Slot, Status, Tick,
+    Authority, Awaiting, Bot, BotSeat, Clock, DecidedBotTurn, HasBots, OpeningBot, PlayerSpec,
+    Slot, Status, Tick,
 };
 use mg_protocol::{WireBots, WireGame, frame_to_wire, proto};
 
@@ -152,14 +153,23 @@ pub(crate) fn with_bots<G: WireBots>(
     let settings = parse_settings::<G>(settings)?;
     let mut bots = Vec::new();
     for (slot, seat) in Slot::all(seats.len()).zip(seats) {
-        if let SeatSpec::Bot(wire_kind) = seat {
-            let bot_kind = G::bot_kind_from_wire(wire_kind)?;
-            bots.push(BotSeat {
-                slot,
-                bot: <G as HasBots>::make_bot(bot_kind),
-                budget_nodes: <G as HasBots>::default_bot_budget(bot_kind),
-            });
+        let (wire_kind, opening) = match seat {
+            SeatSpec::Human => continue,
+            SeatSpec::Bot(bot) => (bot, None),
+            SeatSpec::BotAfterOpening { bot, opening } => (bot, Some(opening)),
+        };
+        let bot_kind = G::bot_kind_from_wire(wire_kind)?;
+        let mut bot: Box<dyn Bot<G>> = <G as HasBots>::make_bot(bot_kind);
+        if let Some(opening) = opening {
+            let opening_kind = G::bot_kind_from_wire(&opening.bot)?;
+            let opening_bot = <G as HasBots>::make_bot(opening_kind);
+            bot = Box::new(OpeningBot::new(opening_bot, opening.moves, bot));
         }
+        bots.push(BotSeat {
+            slot,
+            bot,
+            budget_nodes: <G as HasBots>::default_bot_budget(bot_kind),
+        });
     }
     let authority = Authority::<G>::new(&settings, &player_specs(seats), seed, bots)?;
     Ok(AuthorityAdapter::boxed(kind, authority))
@@ -171,7 +181,7 @@ pub(crate) fn without_bots<G: WireGame>(
     seats: &[SeatSpec],
     seed: u64,
 ) -> Result<Box<dyn DynAuthority>, CreateError> {
-    if seats.iter().any(|seat| matches!(seat, SeatSpec::Bot(_))) {
+    if seats.iter().any(|seat| !matches!(seat, SeatSpec::Human)) {
         return Err(CreateError::NoBots(G::INFO.name));
     }
     let settings = parse_settings::<G>(settings)?;

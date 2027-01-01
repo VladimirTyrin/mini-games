@@ -15,6 +15,7 @@
 
 mod apply_error;
 mod authority_adapter;
+mod bot_opening;
 mod create_error;
 mod dyn_authority;
 mod dyn_bot_decision;
@@ -34,6 +35,7 @@ mod submit_error;
 mod typed_bot_turn;
 
 pub use apply_error::ApplyError;
+pub use bot_opening::BotOpening;
 pub use create_error::CreateError;
 pub use dyn_authority::DynAuthority;
 pub use dyn_bot_decision::DynBotDecision;
@@ -64,15 +66,15 @@ macro_rules! authority_for {
 }
 
 macro_rules! bot_kinds_for {
-    (bots, $game:path) => {{
+    (bots, $game:path, $list:ident) => {{
         use mg_core::HasBots;
         use mg_protocol::WireBots;
-        <$game>::BOT_KINDS
+        <$game>::$list
             .iter()
             .map(|kind| <$game>::bot_kind_to_wire(*kind))
             .collect()
     }};
-    (no_bots, $game:path) => {
+    (no_bots, $game:path, $list:ident) => {
         Vec::new()
     };
 }
@@ -123,7 +125,14 @@ macro_rules! define_dispatch {
         /// Built-in bot kinds offered for a game, in UI order.
         pub fn bot_kinds(kind: GameKind) -> Vec<proto::BotKind> {
             match kind {
-                $(GameKind::$kind => bot_kinds_for!($bots, $game),)*
+                $(GameKind::$kind => bot_kinds_for!($bots, $game, BOT_KINDS),)*
+            }
+        }
+
+        /// Bots that are not offered to players yet; see [`mg_core::HasBots::UNLISTED_BOT_KINDS`].
+        pub fn unlisted_bot_kinds(kind: GameKind) -> Vec<proto::BotKind> {
+            match kind {
+                $(GameKind::$kind => bot_kinds_for!($bots, $game, UNLISTED_BOT_KINDS),)*
             }
         }
 

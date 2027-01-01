@@ -15,6 +15,14 @@ impl Side {
         }
     }
 
+    /// Tells positions with the same marks and another side to move apart in a hash table.
+    pub(crate) const fn key(self) -> u64 {
+        match self {
+            Side::Bot => 0,
+            Side::Opponent => 0x9E37_79B9_7F4A_7C15,
+        }
+    }
+
     pub(crate) const fn stone(self) -> Stone {
         match self {
             Side::Bot => Stone::Bot,

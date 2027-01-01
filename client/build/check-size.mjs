@@ -20,8 +20,9 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
 // snapshot and world schemas, the canvas renderer, the world screen and its texts), past 270, the
 // ninth game (Sudoku: grid, digit pad, stats, schemas, texts in both languages) past 285,
 // the tenth (Yatzy: table, three ways to play, tumbling dice, several people on one device) past 300.
+// wasm: 305 held ten games; TicTacToe's strong bot (docs/bots.md) took it past that.
 // These grow only with a feature worth it: a new game is one, bloat is not.
-const budgetsKiB = { js: 315, wasm: 305, css: 30 };
+const budgetsKiB = { js: 315, wasm: 310, css: 30 };
 const totals = { js: 0, wasm: 0, css: 0 };
 const assetName = /[\w.-]+\.(?:js|wasm|css)\b/g;
 

@@ -12,15 +12,17 @@ mod search_board;
 mod side;
 mod side_probe;
 mod stone;
+mod strong;
 mod tactics;
 mod window_counts;
 
 pub use bot_kind::{BotKind, MINIMAX_BOT_BUDGET, RANDOM_BOT_BUDGET};
 pub use minimax_bot::MinimaxBot;
 pub use random_bot::RandomBot;
+pub use strong::{STRONG_BOT_BUDGET, StrongBot};
 
 #[cfg(test)]
 pub(crate) use {
     candidate::Candidate, neighbourhood::Neighbourhood, score::Score, search::Search,
-    search_board::SearchBoard, side::Side,
+    search_board::SearchBoard, side::Side, strong::ThreatBoard,
 };

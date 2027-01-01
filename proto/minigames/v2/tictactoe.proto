@@ -106,6 +106,8 @@ enum TicTacToeBotKind {
   TIC_TAC_TOE_BOT_KIND_MINIMAX = 1;
   // Any empty cell within two cells of a mark.
   TIC_TAC_TOE_BOT_KIND_RANDOM = 2;
+  // Wins by chains of fours and a deeper search. Not offered to players yet.
+  TIC_TAC_TOE_BOT_KIND_STRONG = 3;
 }
 
 // Why a move is refused. Carried in `Refusal`; the client words each value.

@@ -1,5 +1,5 @@
 use mg_protocol::proto;
-use mg_registry::{GameKind, bot_kinds};
+use mg_registry::{GameKind, bot_kinds, unlisted_bot_kinds};
 
 use crate::arena_error::ArenaError;
 
@@ -11,10 +11,11 @@ pub struct ArenaBot {
 }
 
 impl ArenaBot {
-    /// Built-in bots of `game`, in UI order.
+    /// Built-in bots of `game`: those players are offered in UI order, then the others.
     pub fn all(game: GameKind) -> Vec<ArenaBot> {
         bot_kinds(game)
             .into_iter()
+            .chain(unlisted_bot_kinds(game))
             .filter_map(|kind| {
                 let name = short_name(&kind)?;
                 Some(ArenaBot { name, kind })

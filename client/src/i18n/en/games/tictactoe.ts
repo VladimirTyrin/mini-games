@@ -10,6 +10,7 @@ export const tictactoe = {
   bots: {
     minimax: "Minimax bot",
     random: "Random bot",
+    strong: "Strong bot",
   },
   controls: {
     keyboard: "Click a cell to place your mark",

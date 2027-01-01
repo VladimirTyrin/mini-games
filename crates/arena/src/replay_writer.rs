@@ -13,13 +13,14 @@ pub(crate) fn write_replay(
     dir: &Path,
     config: &ArenaConfig,
     index: u32,
+    bots_by_slot: &[usize],
     authority: &dyn DynAuthority,
     outcome: &Outcome,
 ) -> Result<(), ArenaError> {
     let game_id = authority.kind().info().id;
     let file = proto::ReplayFile {
         format_version: REPLAY_FORMAT_VERSION,
-        header: Some(header(config, index, authority)),
+        header: Some(header(config, index, bots_by_slot, authority)),
         frames: authority.compact_log().to_vec(),
         end_tick: authority.next_tick().get(),
         result: Some(outcome_to_wire(outcome)),
@@ -29,9 +30,14 @@ pub(crate) fn write_replay(
         .map_err(|source| ArenaError::WriteReplay { path, source })
 }
 
-fn header(config: &ArenaConfig, index: u32, authority: &dyn DynAuthority) -> proto::MatchHeader {
+fn header(
+    config: &ArenaConfig,
+    index: u32,
+    bots_by_slot: &[usize],
+    authority: &dyn DynAuthority,
+) -> proto::MatchHeader {
     let seats = Slot::all(config.bots.len())
-        .zip(&config.bots)
+        .zip(bots_by_slot.iter().map(|&bot| &config.bots[bot]))
         .map(|(slot, bot)| proto::MatchSeat {
             slot: slot_to_wire(slot),
             player: Some(proto::Identity {

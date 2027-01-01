@@ -2,6 +2,7 @@ use mg_core::{Bot, HasBots};
 
 use super::minimax_bot::MinimaxBot;
 use super::random_bot::RandomBot;
+use super::strong::{STRONG_BOT_BUDGET, StrongBot};
 use crate::game::TicTacToe;
 
 pub const RANDOM_BOT_BUDGET: u64 = 1;
@@ -15,17 +16,20 @@ pub const MINIMAX_BOT_BUDGET: u64 = 20_000_000;
 pub enum BotKind {
     Minimax,
     Random,
+    Strong,
 }
 
 impl HasBots for TicTacToe {
     type BotKind = BotKind;
 
     const BOT_KINDS: &'static [BotKind] = &[BotKind::Minimax, BotKind::Random];
+    const UNLISTED_BOT_KINDS: &'static [BotKind] = &[BotKind::Strong];
 
     fn make_bot(kind: BotKind) -> Box<dyn Bot<Self>> {
         match kind {
             BotKind::Minimax => Box::new(MinimaxBot),
             BotKind::Random => Box::new(RandomBot),
+            BotKind::Strong => Box::new(StrongBot),
         }
     }
 
@@ -33,6 +37,7 @@ impl HasBots for TicTacToe {
         match kind {
             BotKind::Minimax => MINIMAX_BOT_BUDGET,
             BotKind::Random => RANDOM_BOT_BUDGET,
+            BotKind::Strong => STRONG_BOT_BUDGET,
         }
     }
 }

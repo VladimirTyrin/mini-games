@@ -102,7 +102,10 @@ fn world_events_round_trip() {
 
 #[test]
 fn bot_kinds_round_trip() {
-    for &kind in TicTacToe::BOT_KINDS {
+    for &kind in TicTacToe::BOT_KINDS
+        .iter()
+        .chain(TicTacToe::UNLISTED_BOT_KINDS)
+    {
         let wire = TicTacToe::bot_kind_to_wire(kind);
         assert_eq!(TicTacToe::bot_kind_from_wire(&wire), Ok(kind));
     }

@@ -12,6 +12,7 @@ export const tictactoe: Messages["games"]["tictactoe"] = {
   bots: {
     minimax: "Умный бот",
     random: "Случайный бот",
+    strong: "Сильный бот",
   },
   controls: {
     keyboard: "Щёлкни по клетке, чтобы поставить свой знак",

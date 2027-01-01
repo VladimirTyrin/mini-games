@@ -1,6 +1,7 @@
 mod bots;
 mod conformance;
 mod rules;
+mod strong_bot;
 mod timing;
 
 use mg_core::{Bot, Budget, CoreRng, Game, GameSettings, PlayerSpec, Slot};

@@ -45,9 +45,15 @@ export const tictactoePlugin: GamePlugin = {
   },
   botLabel(kind) {
     if (kind.game.case !== "tictactoe") return t.common.bot;
-    return kind.game.value === TicTacToeBotKind.MINIMAX
-      ? t.games.tictactoe.bots.minimax
-      : t.games.tictactoe.bots.random;
+    const names = t.games.tictactoe.bots;
+    switch (kind.game.value) {
+      case TicTacToeBotKind.MINIMAX:
+        return names.minimax;
+      case TicTacToeBotKind.STRONG:
+        return names.strong;
+      default:
+        return names.random;
+    }
   },
   controls: {
     get keyboard() {

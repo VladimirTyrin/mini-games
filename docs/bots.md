@@ -11,19 +11,33 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 ## Arena
 
 ```bash
-cargo run --release -p mg-arena -- --game tictactoe --bots minimax,random --games 200 --seed 42
+cargo run --release -p mg-arena -- --game tictactoe --bots strong,minimax --games 300 \
+    --opening-moves 2 --seed 2027 --report screens-out/arena.html
 ```
 
 ```text
-tictactoe: 200 games, seed 42
-seat  bot            wins  draws  losses  unfinished
-#0    minimax         ...
-#1    random          ...
-average length: ... ticks
+tictactoe: 300 games (298 different), seed 2027
+bot            wins  draws  losses  unfinished           score  mean move    slowest
+strong          242      0      58           0    80.7 % ± 4.5      55 ms     267 ms
+minimax          58      0     242           0    19.3 % ± 4.5      58 ms     241 ms
+openings, each played from both seats: 92 won by strong, 58 shared, 0 won by minimax
+average length: 28.4 ticks
 ```
 
-- `--bots` lists one built-in bot per seat in slot order (names: the game's bot kinds, e.g.
-  `minimax`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+- Bots change seats from game to game. A round is as many games as there are bots, all on one
+  seed (so with one opening and one first player), with every bot once in every seat.
+- `--opening-moves N`: the game's `random` bot makes the first N moves of every seat. Bots that
+  use no randomness need it: without an opening they repeat one game for each side to start,
+  however many games you ask for ("different" in the first line counts them).
+- An opening often decides the game for a side (in TicTacToe the first player wins 90 % of
+  `strong` against itself), so for two bots the line about openings says more than the score:
+  a bot wins an opening when it scores more than half of its two games.
+- The margin is the 95 % confidence interval. Times are measured with all threads busy, so they
+  are longer than a move takes alone; work budgets, not time, limit the bots.
+- `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
+  for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
+- `--bots` lists one built-in bot per seat (names: the game's bot kinds, e.g.
+  `minimax`, `random`, `strong` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
@@ -40,7 +54,7 @@ average length: ... ticks
   ```bash
   cargo run --release -p mg-arena -- --game snake --bots strong,careful,careful,careful --games 200
   ```
-- Results depend only on `--seed`: game `i` uses a seed derived from the base seed and `i`, so
+- Results depend only on `--seed`: round `i` uses a seed derived from the base seed and `i`, so
   `--threads N` changes speed, not results.
 - `--settings-json` takes protobuf JSON of `GameSettings`; the default is the game's own
   settings (15x15 TicTacToe, five in a row, which makes minimax slow). For a quick run:
@@ -49,6 +63,29 @@ average length: ... ticks
   client's replay viewer.
 - `--max-ticks` (default 100000) ends real-time games that never finish; they count as
   unfinished.
+
+## TicTacToe's `strong` bot
+
+`crates/games/tictactoe/src/bots/strong`. It thinks as long as `minimax` (`STRONG_BOT_BUDGET`,
+under 100 ms a move in a native release build) and is not offered to players yet: a bot listed in
+`HasBots::UNLISTED_BOT_KINDS` can be played by the arena and by name on the wire, but the setup
+screens do not show it. To release it, move it to `BOT_KINDS`.
+
+- `ThreatBoard` keeps, for every cell and side, how many windows (places for a winning line) a
+  mark there would complete or leave one or two marks short, updated with every move. The
+  evaluation, the move order and all the threats below are read from it. It works for any board
+  and line length.
+- `FourAttack` looks for a win by fours alone. Every answer to a four is forced, so it sees such
+  wins far beyond the depth of the main search.
+- `StrongSearch` is an iterative-deepening alpha-beta search with a transposition table, null
+  windows and late move reductions, 8–9 plies deep on 15×15. Against a threatened open four it
+  tries only the moves that answer it; forced replies cost no depth.
+
+From an empty board it beats `minimax` from either seat. From random openings of two moves a
+side it has yet to lose an opening (see the run above); it loses single games as the second
+player, where the opening favours the first. Eight times the budget raised its share of wins as
+the second player from about 65 % to 77 %, so a better evaluation is likely to help more than
+speed.
 
 ## Rust network bots (`mg-bot-sdk`)
 

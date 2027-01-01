@@ -21,7 +21,10 @@ mod rules;
 mod settings;
 mod view;
 
-pub use bots::{BotKind, MINIMAX_BOT_BUDGET, MinimaxBot, RANDOM_BOT_BUDGET, RandomBot};
+pub use bots::{
+    BotKind, MINIMAX_BOT_BUDGET, MinimaxBot, RANDOM_BOT_BUDGET, RandomBot, STRONG_BOT_BUDGET,
+    StrongBot,
+};
 pub use game::TicTacToe;
 pub use io::{Command, WorldEvent};
 pub use model::{Mark, Point};

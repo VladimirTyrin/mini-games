@@ -24,6 +24,14 @@ pub enum ArenaError {
     },
     #[error("cannot set up the match: {0}")]
     Setup(#[from] CreateError),
+    #[error("cannot write the report {}: {source}", path.display())]
+    WriteReport {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot encode the report: {0}")]
+    EncodeReport(#[source] serde_json::Error),
     #[error("cannot write replay {}: {source}", path.display())]
     WriteReplay {
         path: PathBuf,
