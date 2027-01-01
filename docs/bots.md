@@ -205,8 +205,14 @@ so that the snake always heads up (`Sight`): in how many ticks each cell clears,
 heads and where they may go, food; and a few numbers, such as its length and its lead. It answers
 with left, straight on or right. Only ending a match already won is written by hand.
 
-The network in the repository is a first try, five minutes of training: 94 % ± 3.4 of 200 games won
-against three `careful`, 3 % ± 3.5 of 120 against three `strong` (an equal would win 25 %).
+The network in the repository learned for a little over an hour. It is well ahead of `careful` and
+still behind `strong`; the exam was still improving when the training ended.
+
+| Against | Games won | An equal would win |
+|---|---|---|
+| three `careful` | 97 % ± 2.5 of 200 | 25 % |
+| three `strong` | 18 % ± 3.8 of 400 | 25 % |
+| one `strong` | 31 % ± 5.2 of 300 | 50 % |
 
 ### Training
 
