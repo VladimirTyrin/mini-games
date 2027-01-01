@@ -35,6 +35,7 @@ mod submit_error;
 mod typed_bot_turn;
 
 pub use apply_error::ApplyError;
+pub use authority_adapter::erase_authority;
 pub use bot_opening::BotOpening;
 pub use create_error::CreateError;
 pub use dyn_authority::DynAuthority;

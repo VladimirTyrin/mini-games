@@ -123,7 +123,7 @@ fn replays_of_the_first_bots_losses_replay_to_the_recorded_result() {
 
 #[test]
 fn a_round_plays_one_opening_from_both_seats() {
-    let mut config = tictactoe_config(&["minimax", "random"], 20, 5, 4);
+    let mut config = tictactoe_config(&["random", "random"], 20, 5, 4);
     config.settings = mg_registry::default_settings(GameKind::TicTacToe);
     config.opening_moves = 2;
     let report = run_arena(&config).unwrap();
@@ -139,6 +139,50 @@ fn a_round_plays_one_opening_from_both_seats() {
         .map(|game| cells_of(&game.frames)[..4].to_vec())
         .collect();
     assert_eq!(openings.len(), 10);
+}
+
+#[test]
+fn learned_bots_play_the_same_openings_as_the_built_in_ones() {
+    let openings_of = |bots: &[&str]| {
+        let mut config = tictactoe_config(bots, 4, 5, 4);
+        config.settings = mg_registry::default_settings(GameKind::TicTacToe);
+        config.opening_moves = 2;
+        let report = run_arena(&config).unwrap();
+        assert_eq!(report.bots[0].finished(), 4);
+        report
+            .history
+            .iter()
+            .map(|game| cells_of(&game.frames)[..4].to_vec())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        openings_of(&["intuition", "random"]),
+        openings_of(&["random", "random"])
+    );
+}
+
+#[test]
+fn a_replay_of_a_learned_bot_plays_to_its_end() {
+    let dir = scratch_dir("arena-lab-replays");
+    let mut config = tictactoe_config(&["random", "intuition"], 2, 5, 2);
+    config.settings = mg_registry::default_settings(GameKind::TicTacToe);
+    config.replays = Some(dir.clone());
+    let report = run_arena(&config).unwrap();
+    assert_eq!(report.replays_written, 2, "{report}");
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+        let mut replay = load_replay_file(&bytes).unwrap();
+        let end = replay.log.end();
+        replay.mirror.apply_compact_log(&replay.log, end).unwrap();
+        assert!(replay.mirror.status().is_finished());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn learned_bots_refuse_a_board_they_do_not_know() {
+    let config = tictactoe_config(&["intuition", "random"], 2, 5, 1);
+    assert!(matches!(run_arena(&config), Err(ArenaError::LabBoard)));
 }
 
 #[test]
@@ -191,7 +235,8 @@ fn bad_names_and_foreign_settings_are_explained() {
     let tictactoe = game_by_id("tictactoe").unwrap();
     assert!(matches!(
         ArenaBot::find(tictactoe, "alphazero"),
-        Err(ArenaError::UnknownBot { known, .. }) if known == ["minimax", "random", "strong"]
+        Err(ArenaError::UnknownBot { known, .. }) if known
+            == ["minimax", "random", "strong", "lines", "zero", "zero-long", "intuition"]
     ));
     assert!(matches!(
         game_by_id("chess"),

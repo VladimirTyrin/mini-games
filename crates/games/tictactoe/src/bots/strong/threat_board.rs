@@ -1,6 +1,8 @@
 use mg_core::CoreRng;
 
 use super::cell_threats::CellThreats;
+use super::line_patterns::LinePatterns;
+use super::line_weights::LineWeights;
 use super::line_windows::LineWindows;
 use super::per_side::PerSide;
 use super::side_threats::SideThreats;
@@ -23,6 +25,8 @@ pub(crate) struct ThreatBoard {
     window_marks: Vec<PerSide<u8>>,
     sides: PerSide<SideThreats>,
     worth: WindowWorth,
+    /// Evaluates in place of the windows when there are trained weights for this win length.
+    patterns: Option<LinePatterns>,
     keys: PerSide<Vec<u64>>,
     key: u64,
     /// Cells visited so far; the search charges its budget with it.
@@ -30,7 +34,10 @@ pub(crate) struct ThreatBoard {
 }
 
 impl ThreatBoard {
-    pub(crate) fn new(game: &TicTacToe, bot_mark: Mark) -> Self {
+    /// The side to move has the better chances in the same position: about an open pair.
+    const TEMPO: i32 = 40;
+
+    pub(crate) fn new(game: &TicTacToe, bot_mark: Mark, weights: Option<&LineWeights>) -> Self {
         let board = game.board();
         let lines = LineWindows::new(board.dimensions(), game.win_length());
         let cells = board.cells().len();
@@ -42,6 +49,9 @@ impl ThreatBoard {
             window_marks: vec![PerSide::default(); lines.window_count()],
             sides: PerSide::new(SideThreats::new(cells), SideThreats::new(cells)),
             worth: WindowWorth::new(game.win_length().cells()),
+            patterns: weights
+                .filter(|_| game.win_length().cells() == LineWeights::WIN_CELLS)
+                .map(|weights| LinePatterns::new(board.dimensions(), weights.clone())),
             keys: PerSide::new(keys(), keys()),
             key: 0,
             work_done: 0,
@@ -75,6 +85,9 @@ impl ThreatBoard {
 
     fn update_windows(&mut self, cell: u16, side: Side, change: impl Fn(u8) -> u8) {
         self.key ^= at(self.keys.of(side), usize::from(cell));
+        if let Some(patterns) = &mut self.patterns {
+            self.work_done += patterns.toggle(cell, side) as u64;
+        }
         let other = side.other();
         for &window in self.lines.through(cell) {
             let Some(marks) = self.window_marks.get_mut(usize::from(window)) else {
@@ -120,6 +133,10 @@ impl ThreatBoard {
         self.marks.get(usize::from(cell)) == Some(&None)
     }
 
+    pub(crate) fn mark_at(&self, cell: u16) -> Option<Side> {
+        self.marks.get(usize::from(cell)).copied().flatten()
+    }
+
     pub(crate) fn threats(&self, cell: u16, side: Side) -> CellThreats {
         at(&self.sides.of(side).cells, usize::from(cell))
     }
@@ -132,9 +149,15 @@ impl ThreatBoard {
         self.sides.of(side).four_windows > 0
     }
 
-    /// Points of `side` less those of the other side.
+    /// How much better `side`, which is to move, stands than the other side.
     pub(crate) fn evaluation(&self, side: Side) -> i32 {
-        self.sides.of(side).evaluation - self.sides.of(side.other()).evaluation
+        match &self.patterns {
+            Some(patterns) => patterns.value(side),
+            None => {
+                self.sides.of(side).evaluation - self.sides.of(side.other()).evaluation
+                    + Self::TEMPO
+            }
+        }
     }
 
     /// Every cell, marked ones included.

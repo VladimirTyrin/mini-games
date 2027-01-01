@@ -90,6 +90,7 @@ function classify(path) {
 
   if (path.startsWith("crates/bot-sdk/")) return ["bots", "bot-sdk"];
   if (path.startsWith("crates/arena/")) return ["bots", "arena"];
+  if (path.startsWith("crates/lab/") || path.startsWith("ml/")) return ["bots", "lab"];
 
   if (path.startsWith("xtask/")) return ["tooling", "xtask"];
   if (path.startsWith("tools/")) return ["tooling", "tools"];
@@ -227,6 +228,7 @@ const sections = [
   ["Bots", "bots", [
     row("bot-sdk", "bots/bot-sdk"),
     row("arena", "bots/arena"),
+    row("Learned bots (crates/lab, ml)", "bots/lab"),
   ]],
   ["Tooling and deploy", "tooling", [
     row("xtask", "tooling/xtask"),

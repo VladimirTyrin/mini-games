@@ -24,8 +24,6 @@ const INNER_FOURS: FourLimits = FourLimits {
     positions: 60,
     fours: 8,
 };
-/// Having the move is worth about an open pair.
-const TEMPO: i32 = 40;
 
 /// Iterative-deepening alpha-beta (negamax, null windows after the first move). Positions with
 /// threats on the board are cut down to the moves that answer them, which loses nothing: any
@@ -206,7 +204,7 @@ impl<'a> StrongSearch<'a> {
             return Value::DRAW;
         }
         if depth <= 0 || ply >= MAX_PLY || moves.is_empty() {
-            return Value::evaluation(self.board.evaluation(side) + TEMPO);
+            return Value::evaluation(self.board.evaluation(side));
         }
 
         let window_start = alpha;

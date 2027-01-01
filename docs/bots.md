@@ -5,6 +5,7 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 | What | Where | Rules from |
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
+| Learned bots for TicTacToe (`lines`, `zero`, `intuition`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
 
@@ -36,7 +37,7 @@ average length: 28.4 ticks
   are longer than a move takes alone; work budgets, not time, limit the bots.
 - `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
   for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
-- `--bots` lists one built-in bot per seat (names: the game's bot kinds, e.g.
+- `--bots` lists one bot per seat (names: the game's bot kinds and its learned bots, e.g.
   `minimax`, `random`, `strong` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
@@ -86,6 +87,69 @@ side it has yet to lose an opening (see the run above); it loses single games as
 player, where the opening favours the first. Eight times the budget raised its share of wins as
 the second player from about 65 % to 77 %, so a better evaluation is likely to help more than
 speed.
+
+## TicTacToe bots that learned to play
+
+`crates/lab/tictactoe` holds them with their trained models (`models/`), `ml/tictactoe` the
+trainers. They know the 15×15 board with five in a row and play only in the arena:
+
+```bash
+cargo run --release -p mg-arena -- --game tictactoe --bots zero-long,strong --games 100 \
+    --opening-moves 2 --seed 2027 --report screens-out/arena.html
+```
+
+| Bot | What it is | Time per move |
+|-----|------------|---------------|
+| `lines` | the search of `strong` with a learned evaluation: a weight for each of the 16,384 patterns of seven cells in a line | as `strong` |
+| `zero` | tree search guided by a neural network, as in AlphaZero (`TreeSearch`), 100 visits | about 0.1 s |
+| `zero-long` | the same with 800 visits | about 0.8 s |
+| `intuition` | the move the network likes best, no search at all | 1–3 ms |
+
+Random openings of two moves a side, every opening from both seats:
+
+| Match | Games | Score of the first | Openings won, shared, lost |
+|-------|------:|--------------------|----------------------------|
+| `zero-long` – `strong` | 100 | 60 % ± 9.4 | 13, 34, 3 |
+| `zero` – `strong` | 200 | 45 % ± 6.8 | 9, 73, 18 |
+| `lines` – `strong` | 200 | 46 % ± 6.8 | 6, 79, 15 |
+| `intuition` – `strong` | 300 | 17 % ± 4.3 | 0, 52, 98 |
+| `zero` – `minimax` | 100 | 75 % ± 8.4 | 25, 25, 0 |
+| `lines` – `minimax` | 100 | 77 % ± 8.2 | 27, 23, 0 |
+| `intuition` – `minimax` | 200 | 58 % ± 6.8 | 23, 71, 6 |
+
+So at about equal time the hand-made evaluation of `strong` still holds. The network beats it with some
+twenty times more time, and beats `minimax` without searching at all.
+
+The network is small (215,506 weights, five residual blocks of 48 channels) and runs on the
+processor, about 1 ms per position. It says how promising every cell is and who is likely to
+win. `TreeSearch` does not leave forced play to it: `TacticalBoard` finds wins by chains of fours
+and forced blocks exactly, with the code of `strong`.
+
+### Training
+
+Needs an NVIDIA card. Keep the environment and the games outside the repository.
+
+```bash
+pip install -r ml/tictactoe/requirements.txt \
+    --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple
+# 30,000 games of `strong` against itself, about 4 minutes on 24 threads.
+cargo run --release -p mg-tictactoe-lab --bin tictactoe-selfplay -- \
+    --games 30000 --seed 100 --out strong.bin
+python ml/tictactoe/train_lines.py strong.bin --out crates/lab/tictactoe/models/lines.bin
+python ml/tictactoe/train_net.py strong.bin --out net.bin --minutes 8
+cp net.bin crates/lab/tictactoe/models/net.bin
+```
+
+- Games start with 1–6 random moves, and 4 % of the later ones are random too, so the bots also
+  learn positions a good player would not get into. The trainers hold out every twentieth game and
+  print how well they do on those.
+- `tictactoe-selfplay --net-visits N` makes the current network play itself through the tree
+  search; `train_net.py --resume net.pt` goes on from a checkpoint with such games.
+  The model in the repository had one such round: 1,000 games of 160 visits, then a minute of
+  training on them and on 2,000 games of `strong` (`--minutes 1 --rate 3e-4`). Whether it helped
+  is within the noise (`zero` against `strong`: 43 % before, 45 % after, ± 6.8).
+- The shape of the network is written twice, in `train_net.py` and in `net.rs`; a file of another
+  size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)
 

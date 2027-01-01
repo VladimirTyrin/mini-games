@@ -19,7 +19,9 @@ mod window_counts;
 pub use bot_kind::{BotKind, MINIMAX_BOT_BUDGET, RANDOM_BOT_BUDGET};
 pub use minimax_bot::MinimaxBot;
 pub use random_bot::RandomBot;
-pub use strong::{STRONG_BOT_BUDGET, StrongBot};
+pub use strong::{
+    ForcedPlay, LineBot, LineWeights, STRONG_BOT_BUDGET, StrongBot, TacticalBoard, WrongWeightCount,
+};
 
 #[cfg(test)]
 pub(crate) use {

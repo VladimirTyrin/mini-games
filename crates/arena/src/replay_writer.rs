@@ -5,6 +5,7 @@ use mg_protocol::{REPLAY_FORMAT_VERSION, outcome_to_wire, proto, slot_to_wire};
 use mg_registry::DynAuthority;
 use prost::Message;
 
+use crate::arena_bot::BotSource;
 use crate::arena_config::ArenaConfig;
 use crate::arena_error::ArenaError;
 
@@ -46,7 +47,10 @@ fn header(
                 display_name: bot.name.clone(),
                 avatar_url: String::new(),
             }),
-            bot_kind: Some(bot.kind),
+            bot_kind: match bot.source {
+                BotSource::BuiltIn(kind) => Some(kind),
+                BotSource::Lab(_) => None,
+            },
         })
         .collect();
     let tick_ms = match authority.clock() {

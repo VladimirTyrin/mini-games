@@ -3,7 +3,10 @@ use mg_core::{Bot, Budget, CoreRng, Slot};
 use super::bots::{play_out, random_position};
 use super::{GUEST, HOST, decide, new_game, position};
 use crate::bots::{Side, ThreatBoard};
-use crate::{GameEnd, Mark, MinimaxBot, Point, RandomBot, StrongBot, TicTacToe};
+use crate::{
+    ForcedPlay, GameEnd, LineWeights, Mark, MinimaxBot, Point, RandomBot, StrongBot, TacticalBoard,
+    TicTacToe,
+};
 
 /// Small, so debug-build tests stay fast.
 const TEST_BUDGET: u64 = 1_000_000;
@@ -69,14 +72,35 @@ fn wins_by_a_chain_of_fours() {
     assert_eq!(marks, xs.len() + os.len() + 5);
 }
 
+#[test]
+fn a_tactical_board_tells_forced_play() {
+    // X: four in row 0, closed on the left by O, so only (5, 0) completes it.
+    let xs = [(1, 0), (2, 0), (3, 0), (4, 0), (9, 9)];
+    let os = [(0, 0), (7, 7), (12, 3), (3, 12)];
+    let mut board = TacticalBoard::new(&position(15, 5, &xs, &os));
+    assert_eq!(board.forced_play(Mark::X), ForcedPlay::Win(5));
+    assert_eq!(board.forced_play(Mark::O), ForcedPlay::Block(5));
+
+    board.place(5, Mark::O);
+    assert_eq!(board.forced_play(Mark::X), ForcedPlay::Nothing);
+    board.take_back(5, Mark::O);
+    board.take_back(0, Mark::O);
+    assert_eq!(board.mark_at(0), None);
+    assert_eq!(board.forced_play(Mark::O), ForcedPlay::Loss);
+}
+
 /// Every place and take-back must leave exactly what the position alone gives.
 #[test]
 fn threats_kept_move_by_move_match_a_fresh_board() {
     let mut rng = CoreRng::new(11);
-    for (size, win_count) in [(3, 3), (7, 4), (15, 5), (20, 12)] {
+    let weights: Vec<i16> = (0..LineWeights::COUNT)
+        .map(|_| (rng.next_u32() >> 16) as i16 / 8)
+        .collect();
+    let weights = LineWeights::new(&weights).unwrap();
+    for (size, win_count) in [(3, 3), (7, 4), (6, 5), (15, 5), (20, 12)] {
         for moves in [0, 5, 9, 40] {
             let game = random_position(size, win_count, moves, &mut rng);
-            let mut board = ThreatBoard::new(&game, Mark::X);
+            let mut board = ThreatBoard::new(&game, Mark::X, Some(&weights));
             let before = snapshot(&mut board);
             let empty: Vec<u16> = board
                 .cells()

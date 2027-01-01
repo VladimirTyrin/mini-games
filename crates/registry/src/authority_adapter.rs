@@ -140,6 +140,16 @@ impl<G: WireGame> DynAuthority for AuthorityAdapter<G> {
     }
 }
 
+/// Wraps an authority made by hand, for a match with bots that are not the game's own.
+/// `None` when `G` is not in the registry's list of games.
+pub fn erase_authority<G: WireGame>(authority: Authority<G>) -> Option<Box<dyn DynAuthority>> {
+    let kind = GameKind::ALL
+        .iter()
+        .copied()
+        .find(|kind| kind.info().id == G::INFO.id)?;
+    Some(AuthorityAdapter::boxed(kind, authority))
+}
+
 fn player_specs(seats: &[SeatSpec]) -> Vec<PlayerSpec> {
     seats.iter().map(SeatSpec::player_spec).collect()
 }

@@ -150,4 +150,5 @@ adds the native back button and Google sign-in); see `docs/android.md`.
 Built-in bots run inside the authority. Everything else that plays reuses the same core
 instead of re-implementing rules: `mg-arena` runs bot-vs-bot matches through the registry
 authority, and `mg-bot-sdk` is a Rust WebSocket client that mirrors server matches with the
-core. See `docs/bots.md`.
+core. Bots that learned to play (`crates/lab/*`, trained by `ml/`) are known to the arena alone.
+See `docs/bots.md`.

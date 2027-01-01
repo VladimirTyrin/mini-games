@@ -15,6 +15,8 @@ pub enum ArenaError {
         name: String,
         known: Vec<String>,
     },
+    #[error("`{0}` is a learned bot: only the arena plays it")]
+    ArenaOnlyBot(String),
     #[error("settings are not valid protobuf JSON of GameSettings: {0}")]
     SettingsJson(#[source] serde_json::Error),
     #[error("the settings are for {settings}, not for {game}")]
@@ -24,6 +26,10 @@ pub enum ArenaError {
     },
     #[error("cannot set up the match: {0}")]
     Setup(#[from] CreateError),
+    #[error("the learned bots know only the 15×15 board with five in a row")]
+    LabBoard,
+    #[error("cannot load a learned bot: {0}")]
+    LabModel(#[from] mg_tictactoe_lab::ModelError),
     #[error("cannot write the report {}: {source}", path.display())]
     WriteReport {
         path: PathBuf,

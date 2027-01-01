@@ -2,24 +2,40 @@ use mg_protocol::proto;
 use mg_registry::{GameKind, bot_kinds, unlisted_bot_kinds};
 
 use crate::arena_error::ArenaError;
+use crate::lab_bot::LabBot;
 
-/// A built-in bot of one game, named as on the command line (`minimax`, `random`, ...).
-#[derive(Clone, Debug, PartialEq)]
+/// A bot of one game, named as on the command line (`minimax`, `random`, ...).
+#[derive(Clone, Debug)]
 pub struct ArenaBot {
     pub name: String,
-    pub kind: proto::BotKind,
+    pub source: BotSource,
+}
+
+#[derive(Clone, Debug)]
+pub enum BotSource {
+    /// Comes with the game.
+    BuiltIn(proto::BotKind),
+    /// Learned to play and is known to the arena only.
+    Lab(LabBot),
 }
 
 impl ArenaBot {
-    /// Built-in bots of `game`: those players are offered in UI order, then the others.
+    /// Bots of `game`: those players are offered in UI order, then the others.
     pub fn all(game: GameKind) -> Vec<ArenaBot> {
         bot_kinds(game)
             .into_iter()
             .chain(unlisted_bot_kinds(game))
             .filter_map(|kind| {
                 let name = short_name(&kind)?;
-                Some(ArenaBot { name, kind })
+                Some(ArenaBot {
+                    name,
+                    source: BotSource::BuiltIn(kind),
+                })
             })
+            .chain(LabBot::all(game).iter().map(|&bot| ArenaBot {
+                name: bot.name().to_owned(),
+                source: BotSource::Lab(bot),
+            }))
             .collect()
     }
 
@@ -35,6 +51,14 @@ impl ArenaBot {
                 name: name.to_owned(),
                 known: bots.into_iter().map(|bot| bot.name).collect(),
             }),
+        }
+    }
+
+    /// The bot as the rest of the system names it, which learned bots are unknown to.
+    pub fn built_in_kind(&self) -> Result<proto::BotKind, ArenaError> {
+        match self.source {
+            BotSource::BuiltIn(kind) => Ok(kind),
+            BotSource::Lab(_) => Err(ArenaError::ArenaOnlyBot(self.name.clone())),
         }
     }
 }

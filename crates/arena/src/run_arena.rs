@@ -5,10 +5,9 @@ use std::time::Instant;
 
 use mg_core::{Awaiting, Slot, Status};
 use mg_protocol::proto;
-use mg_registry::{BotOpening, CreateError, GameKind, SeatSpec, create_authority};
+use mg_registry::{CreateError, GameKind};
 use prost::Message;
 
-use crate::arena_bot::ArenaBot;
 use crate::arena_config::ArenaConfig;
 use crate::arena_error::ArenaError;
 use crate::arena_report::ArenaReport;
@@ -16,35 +15,18 @@ use crate::bot_tally::{BotTally, SeatResult, seat_result};
 use crate::duel_tally::DuelTally;
 use crate::game_history::GameHistory;
 use crate::game_seed::game_seed;
+use crate::match_setup::MatchSetup;
 use crate::played_game::PlayedGame;
 use crate::replay_writer::write_replay;
 use crate::seating::Seating;
 use crate::thinking_time::ThinkingTime;
 
-const OPENING_BOT: &str = "random";
-
 pub fn run_arena(config: &ArenaConfig) -> Result<ArenaReport, ArenaError> {
     let game = GameKind::of_settings(&config.settings).map_err(CreateError::from)?;
-    let opening = match config.opening_moves {
-        0 => None,
-        moves => Some(BotOpening {
-            bot: ArenaBot::find(game, OPENING_BOT)?.kind,
-            moves,
-        }),
-    };
-    let entrants: Vec<SeatSpec> = config
-        .bots
-        .iter()
-        .map(|bot| match opening {
-            None => SeatSpec::Bot(bot.kind),
-            Some(opening) => SeatSpec::BotAfterOpening {
-                bot: bot.kind,
-                opening,
-            },
-        })
-        .collect();
+    let setup = MatchSetup::new(config, game)?;
     // Fails fast on a bad setup instead of once per worker.
-    create_authority(&config.settings, &entrants, config.seed)?;
+    let in_order: Vec<usize> = (0..config.bots.len()).collect();
+    setup.create_authority(&in_order, config.seed)?;
     if let Some(dir) = &config.replays {
         std::fs::create_dir_all(dir).map_err(|source| ArenaError::WriteReplay {
             path: dir.clone(),
@@ -60,7 +42,7 @@ pub fn run_arena(config: &ArenaConfig) -> Result<ArenaReport, ArenaError> {
         .max(1);
     let per_worker: Vec<Result<Vec<PlayedGame>, ArenaError>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
-            .map(|_| scope.spawn(|| play_games(config, &entrants, &next_index)))
+            .map(|_| scope.spawn(|| play_games(config, &setup, &next_index)))
             .collect();
         handles
             .into_iter()
@@ -141,7 +123,7 @@ fn result_of(game: &PlayedGame, slot: Slot) -> Option<SeatResult> {
 /// everything about it follows from its index.
 fn play_games(
     config: &ArenaConfig,
-    entrants: &[SeatSpec],
+    setup: &MatchSetup<'_>,
     next_index: &AtomicU64,
 ) -> Result<Vec<PlayedGame>, ArenaError> {
     let mut played = Vec::new();
@@ -153,28 +135,21 @@ fn play_games(
         else {
             return Ok(played);
         };
-        played.push(play_game(config, entrants, index)?);
+        played.push(play_game(config, setup, index)?);
     }
 }
 
 fn play_game(
     config: &ArenaConfig,
-    entrants: &[SeatSpec],
+    setup: &MatchSetup<'_>,
     index: u32,
 ) -> Result<PlayedGame, ArenaError> {
-    let seating = Seating::of_game(index, entrants.len());
+    let seating = Seating::of_game(index, config.bots.len());
     let bots_by_slot: Vec<usize> = seating.bots_by_slot().collect();
-    let seats: Vec<SeatSpec> = bots_by_slot
-        .iter()
-        .map(|&bot| entrants[bot].clone())
-        .collect();
-    let mut authority = create_authority(
-        &config.settings,
-        &seats,
-        game_seed(config.seed, seating.round),
-    )?;
-    let mut thinking = vec![ThinkingTime::default(); seats.len()];
-    let mut moves_made = vec![0_u32; seats.len()];
+    let mut authority =
+        setup.create_authority(&bots_by_slot, game_seed(config.seed, seating.round))?;
+    let mut thinking = vec![ThinkingTime::default(); bots_by_slot.len()];
+    let mut moves_made = vec![0_u32; bots_by_slot.len()];
     while !authority.status().is_finished() && authority.next_tick() < config.max_ticks {
         let awaiting = authority.awaiting();
         let started = Instant::now();

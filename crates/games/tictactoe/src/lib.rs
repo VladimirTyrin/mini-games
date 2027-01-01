@@ -22,8 +22,8 @@ mod settings;
 mod view;
 
 pub use bots::{
-    BotKind, MINIMAX_BOT_BUDGET, MinimaxBot, RANDOM_BOT_BUDGET, RandomBot, STRONG_BOT_BUDGET,
-    StrongBot,
+    BotKind, ForcedPlay, LineBot, LineWeights, MINIMAX_BOT_BUDGET, MinimaxBot, RANDOM_BOT_BUDGET,
+    RandomBot, STRONG_BOT_BUDGET, StrongBot, TacticalBoard, WrongWeightCount,
 };
 pub use game::TicTacToe;
 pub use io::{Command, WorldEvent};
