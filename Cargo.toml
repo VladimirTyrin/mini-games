@@ -62,6 +62,7 @@ debug = true
 matrixmultiply.opt-level = 3
 ndarray.opt-level = 3
 mg-tictactoe-lab.opt-level = 3
+mg-snake-lab.opt-level = 3
 
 [workspace.dependencies]
 mg-core = { path = "crates/core" }
@@ -79,6 +80,7 @@ mg-sudoku = { path = "crates/games/sudoku" }
 mg-yatzy = { path = "crates/games/yatzy" }
 # xtask:game-crates
 mg-tictactoe-lab = { path = "crates/lab/tictactoe" }
+mg-snake-lab = { path = "crates/lab/snake" }
 mg-amoebae = { path = "crates/worlds/amoebae" }
 
 clap = { version = "4.6", features = ["derive", "env"] }

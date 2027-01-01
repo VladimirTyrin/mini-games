@@ -30,8 +30,12 @@ pub enum ArenaError {
     Setup(#[from] CreateError),
     #[error("the learned bots know only the 15×15 board with five in a row")]
     LabBoard,
+    #[error("no learned bot plays {0}")]
+    NoLabBots(&'static str),
     #[error("cannot load a learned bot: {0}")]
-    LabModel(#[from] mg_tictactoe_lab::ModelError),
+    TicTacToeModel(#[from] mg_tictactoe_lab::ModelError),
+    #[error("cannot load a learned bot: {0}")]
+    SnakeModel(#[from] mg_snake_lab::ModelError),
     #[error("cannot write the report {}: {source}", path.display())]
     WriteReport {
         path: PathBuf,

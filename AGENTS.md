@@ -19,8 +19,8 @@ Known gaps left for later: `docs/tech_debt.md`.
   `bots/`, `tests/` (see `docs/adding-a-game.md`).
 - `crates/worlds/amoebae` (`mg-amoebae`) — the Amoebae world simulation and its bots; the server
   runs it in a task of its own (`docs/amoebae.md`).
-- `crates/lab/tictactoe` (`mg-tictactoe-lab`), `ml/tictactoe` — TicTacToe bots that learned to play
-  and their trainers (Python with type hints, PyTorch). Only the arena plays them, so floats are
+- `crates/lab/*` (`mg-tictactoe-lab`, `mg-snake-lab`), `ml/*` — TicTacToe and Snake bots that learned
+  to play and their trainers (Python with type hints, PyTorch). Only the arena plays them, so floats are
   fine there (`docs/bots.md`).
 - `proto/` — wire contract (protobuf; JSON mapping on the WebSocket, binary in replay files).
 - `client/` — Vue 3 + Pinia + Tailwind; `client/android` — Capacitor app.

@@ -212,6 +212,22 @@ fn learned_bots_refuse_a_board_they_do_not_know() {
 }
 
 #[test]
+fn the_learned_snake_plays_with_the_built_in_ones() {
+    let mut config = tictactoe_config(&[], 4, 5, 2);
+    config.settings = mg_registry::default_settings(GameKind::Snake);
+    config.bots = ["neural", "careful", "random"]
+        .into_iter()
+        .map(|name| ArenaBot::find(GameKind::Snake, name).unwrap())
+        .collect();
+    let report = run_arena(&config).unwrap();
+    assert!(
+        report.bots.iter().all(|bot| bot.finished() == 4),
+        "{report}"
+    );
+    assert!(ArenaBot::find(GameKind::Snake, "policy").is_err());
+}
+
+#[test]
 fn a_bot_shares_every_opening_with_itself() {
     let mut config = tictactoe_config(&["minimax", "minimax"], 9, 5, 4);
     config.opening_moves = 1;

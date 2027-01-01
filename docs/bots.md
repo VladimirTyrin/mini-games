@@ -6,6 +6,7 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
 | Learned bots for TicTacToe (`lines`, `zero`, `policy`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
+| Learned bot for Snake (`neural`) | `crates/lab/snake`, trained by `ml/snake` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
 
@@ -188,6 +189,43 @@ cp net.bin crates/lab/tictactoe/models/net.bin
   arena, and `the_network_in_the_game_is_the_trained_one` checks that both files are of one network.
 - The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
   size is refused.
+
+## A snake that learned to play
+
+`crates/lab/snake` holds the bot `neural`, `ml/snake` its trainers. It plays in the arena only, on
+any settings:
+
+```bash
+cargo run --release -p mg-arena -- --game snake --bots neural,strong,strong,strong --games 200
+```
+
+A small network (387,028 weights, well under a millisecond a move) steers by what the snake sees
+right now: no search, no copies of the game. It sees a square of 21×21 cells around its head, turned
+so that the snake always heads up (`Sight`): in how many ticks each cell clears, its own body, rivals'
+heads and where they may go, food; and a few numbers, such as its length and its lead. It answers
+with left, straight on or right. Only ending a match already won is written by hand.
+
+The network in the repository is a first try, five minutes of training: 94 % ± 3.4 of 200 games won
+against three `careful`, 3 % ± 3.5 of 120 against three `strong` (an equal would win 25 %).
+
+### Training
+
+```bash
+cargo build --release -p mg-snake-lab
+# First it learns to turn as `strong` does, then plays itself and the built-in bots (PPO).
+python ml/snake/train.py imitate --gym target/release/snake-gym --out taught.pt --minutes 1.3
+python ml/snake/train.py play --start taught.pt --gym target/release/snake-gym --out net.pt --minutes 60
+python ml/snake/exam.py net.pt --gym target/release/snake-gym
+python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
+```
+
+- `snake-gym` plays a thousand games side by side and talks to the trainer through its input and
+  output; the trainer gets through about 2.5 million turns a minute on an RTX 5080 Laptop. Half of the
+  tables have other settings than the game's own: field size, walls, dead snakes, food.
+- The reward is mostly for winning; a little for food and for outliving others, and dying costs.
+- `exam.py` is a quick check that calls long games off, so the arena has the last word.
+  `neural@net.bin` there is the bot with that network.
+- The shape of the network is written in `net.py` and in `net.rs`; a file of another size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)
 

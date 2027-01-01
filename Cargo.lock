@@ -1257,6 +1257,8 @@ dependencies = [
  "mg-core",
  "mg-protocol",
  "mg-registry",
+ "mg-snake",
+ "mg-snake-lab",
  "mg-tictactoe",
  "mg-tictactoe-lab",
  "prost",
@@ -1402,6 +1404,17 @@ name = "mg-snake"
 version = "2.1.0"
 dependencies = [
  "mg-core",
+]
+
+[[package]]
+name = "mg-snake-lab"
+version = "2.1.0"
+dependencies = [
+ "clap",
+ "mg-core",
+ "mg-snake",
+ "ndarray",
+ "thiserror",
 ]
 
 [[package]]
