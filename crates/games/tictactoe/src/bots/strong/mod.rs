@@ -24,4 +24,5 @@ pub use line_weights::{LineWeights, WrongWeightCount};
 pub use strong_bot::{STRONG_BOT_BUDGET, StrongBot};
 pub use tactical_board::{ForcedPlay, TacticalBoard};
 
+#[cfg(test)]
 pub(crate) use threat_board::ThreatBoard;

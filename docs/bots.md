@@ -81,6 +81,7 @@ hash and fails when the file changes. For the other bots only this rule does.
 | Bot | Version | Since | What changed |
 |---|---|---|---|
 | Snake `neural` | 1 | 2027-01-02 | The first one players meet. Eleven hours of training, the last seven of them on fields of every size against one to nine rivals; 72 % of duels won against `strong` v1 |
+| TicTacToe `intuition` | 2 | 2027-01-02 | Five more rounds of play with itself (20,000 games, 400 visits a move instead of 200), and the last rule written by hand is gone: it no longer checks for a line to complete or to block. Scores 34 % against `strong` v1; its network scores 57 % against the one of v1 |
 | TicTacToe `intuition` | 1 | 2027-01-01 | Taught by 30,000 games of `strong`, then six rounds of play with itself (24,000 games); scores 28 % against `strong` v1 |
 | every other bot | 1 | 2027-01-02 | As they were when versions began |
 
@@ -114,8 +115,11 @@ graphics card: only training does.
 - The network (`models/intuition.bin`, 213 KB) is the policy part of `zero`'s (below) in whole
   numbers, a byte per weight. So it plays the same everywhere, and a game crate stays free of
   floats. `ml/tictactoe/quantize.py` makes it. `policy` in the arena is the same network before
-  rounding: 400 games gave `intuition` 46 % ± 4.9 against it.
-- What it does see for itself is a line to complete, its own or the other side's.
+  rounding: 400 games gave `intuition` 49 % ± 4.9 against it.
+- There are no rules beside the network, not even to complete a line or to block one. Version 1 had
+  that check, and it turned out to add nothing: with it and without it the bot scored the same
+  against `strong` and `minimax`, on 10×10, 15×15 and 20×20. Left alone, the network of version 1
+  completed its own five 561 times out of 562 and blocked the other side's 2088 times out of 2098.
 - It picks at random among the cells the network finds at least half as likely as its favourite,
   so its games do not repeat.
 - It plays only five in a row (`HasBots::can_bot_play`), on a board of any size, though it was
@@ -149,18 +153,18 @@ Random openings of two moves a side, every opening from both seats:
 
 | Match | Games | Score of the first | Openings won, shared, lost |
 |-------|------:|--------------------|----------------------------|
-| `zero-long` – `strong` | 100 | 66 % ± 9.2 | 17, 32, 1 |
-| `zero` – `strong` | 200 | 56 % ± 6.8 | 19, 76, 5 |
+| `zero-long` – `strong` | 100 | 71 % ± 8.8 | 21, 29, 0 |
+| `zero` – `strong` | 200 | 62 % ± 6.7 | 24, 76, 0 |
 | `lines` – `strong` | 200 | 46 % ± 6.8 | 6, 79, 15 |
-| `intuition` – `strong` | 400 | 28 % ± 4.4 | 6, 98, 96 |
-| `zero` – `minimax` | 100 | 81 % ± 7.6 | 31, 19, 0 |
+| `intuition` – `strong` | 400 | 34 % ± 4.6 | 8, 122, 70 |
+| `zero` – `minimax` | 100 | 82 % ± 7.5 | 32, 18, 0 |
 | `lines` – `minimax` | 100 | 77 % ± 8.2 | 27, 23, 0 |
-| `intuition` – `minimax` | 200 | 67 % ± 6.5 | 38, 59, 3 |
+| `intuition` – `minimax` | 200 | 68 % ± 6.4 | 41, 55, 4 |
 
 So the network with a tree search beats `strong`, though it takes some three times longer over a
-move, and beats `minimax` without searching at all. Six rounds of play with itself (24,000 games,
-about 45 minutes) did that: taught by the games of `strong` alone, `zero` scored 45 % against it
-and `intuition` 17 %.
+move, and beats `minimax` without searching at all. Play with itself did that: taught by the games
+of `strong` alone, `zero` scored 45 % against it and `intuition` 17 %; after six rounds (24,000
+games, about 45 minutes) 56 % and 28 %, after five more with deeper searches what the table says.
 
 The network is small (215,506 weights, five residual blocks of 48 channels) and runs on the
 processor, about 1 ms per position. It says how promising every cell is and who is likely to
@@ -194,8 +198,11 @@ cp net.bin crates/lab/tictactoe/models/net.bin
   cargo build --release -p mg-tictactoe-lab
   python ml/tictactoe/improve.py net.pt --selfplay target/release/tictactoe-selfplay \
       --work-dir rounds --old-games strong.bin --rounds 6
+  # Then deeper searches, learning from the network's own games only; about an hour.
+  python ml/tictactoe/improve.py rounds/net6.pt --selfplay target/release/tictactoe-selfplay \
+      --work-dir rounds --first-round 7 --rounds 5 --visits 400 --rate 6e-4
   ```
-- `zero@rounds/net6.bin` in the arena's `--bots` is `zero` with that network, so networks can play
+- `zero@rounds/net11.bin` in the arena's `--bots` is `zero` with that network, so networks can play
   each other (`policy` and `zero-long` take one too).
 - A new network goes into the game with
 
@@ -277,6 +284,9 @@ python ml/snake/quantize.py net.pt crates/games/snake/models/neural.bin --gym ta
 - The hour won 18 % of games against three `strong`, the three hours after it 40 %. Their exams, every
   half an hour from the first: 29, 36, 37, 46, 48, 47 %. The night made it 49 % and helped most in
   duels and on small fields; its last hour changed nothing the arena could tell.
+- One hour more, with two thirds of the tables on other settings, more of them small, and rewards
+  counted from further ahead (a discount of 0.998 instead of 0.995), made it worse: 64 % of duels
+  against `strong` instead of 73 % in the same games, and no gain on small fields. Version 1 stayed.
 - The reward is mostly for winning; a little for food and for outliving others, and dying costs.
 - `exam.py` is a quick check that calls long games off, so the arena has the last word.
   `policy@net.bin` there is the bot with that network.

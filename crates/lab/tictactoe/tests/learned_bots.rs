@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use mg_core::{Bot, Budget, CoreRng, Game, GameSettings, PlayerSpec, Slot};
 use mg_tictactoe::{
-    Command, FirstPlayerMode, ForcedPlay, GameEnd, IntuitionBot, LineBot, Point, RandomBot,
-    STRONG_BOT_BUDGET, Settings, TacticalBoard, TicTacToe,
+    Command, FirstPlayerMode, GameEnd, IntuitionBot, LineBot, Point, RandomBot, STRONG_BOT_BUDGET,
+    Settings, TacticalBoard, TicTacToe,
 };
 use mg_tictactoe_lab::{ModelError, Net, PolicyBot, ZeroBot, line_weights, net};
 
@@ -125,23 +125,20 @@ fn the_network_in_the_game_is_the_trained_one() {
         let mut game = new_game();
         while let Some(slot) = game.current_player() {
             let mark = game.mark_of(slot).unwrap();
-            let mut board = TacticalBoard::new(&game);
-            let is_forced = board.forced_play(mark) != ForcedPlay::Nothing;
+            let board = TacticalBoard::new(&game);
             let policy = net.judge(&board, mark).policy;
             let command = IntuitionBot
                 .decide(&game, slot, &mut rng, &mut Budget::new(0))
                 .unwrap();
             let Command::Place(point) = command;
-            if !is_forced {
-                let highest = (0..225)
-                    .filter(|&cell| board.mark_at(cell).is_none())
-                    .map(|cell| policy[usize::from(cell)])
-                    .fold(f32::MIN, f32::max);
-                let chosen = policy[(point.y * 15 + point.x) as usize];
-                total += highest - chosen;
-                worst = worst.max(highest - chosen);
-                judged += 1;
-            }
+            let highest = (0..225)
+                .filter(|&cell| board.mark_at(cell).is_none())
+                .map(|cell| policy[usize::from(cell)])
+                .fold(f32::MIN, f32::max);
+            let chosen = policy[(point.y * 15 + point.x) as usize];
+            total += highest - chosen;
+            worst = worst.max(highest - chosen);
+            judged += 1;
             game.apply_command(slot, &command).unwrap();
         }
     }

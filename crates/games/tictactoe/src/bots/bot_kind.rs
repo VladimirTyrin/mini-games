@@ -43,9 +43,8 @@ impl HasBots for TicTacToe {
 
     fn bot_version(kind: BotKind) -> BotVersion {
         match kind {
-            BotKind::Minimax | BotKind::Random | BotKind::Strong | BotKind::Intuition => {
-                BotVersion::new(1)
-            }
+            BotKind::Minimax | BotKind::Random | BotKind::Strong => BotVersion::new(1),
+            BotKind::Intuition => BotVersion::new(2),
         }
     }
 

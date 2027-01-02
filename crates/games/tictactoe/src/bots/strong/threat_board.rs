@@ -193,15 +193,6 @@ impl ThreatBoard {
         found
     }
 
-    /// The first cell that completes a line for `side`.
-    pub(crate) fn completing_cell(&self, side: Side) -> Option<u16> {
-        (0_u16..)
-            .zip(&self.marks)
-            .zip(&self.sides.of(side).cells)
-            .find(|((_, mark), threats)| mark.is_none() && threats.wins())
-            .map(|((cell, _), _)| cell)
-    }
-
     /// Where `side` would complete a line after a mark on the empty `cell`, looking only at the
     /// windows through it.
     pub(crate) fn winning_cells_after(&mut self, cell: u16, side: Side) -> WinningCells {

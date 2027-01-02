@@ -4,6 +4,7 @@ use super::bots::{play_out, random_position};
 use super::{HOST, decide, new_game, position, settings};
 use crate::{BotKind, Command, IntuitionBot, Point, RandomBot, TicTacToe, load_intuition_net};
 
+/// Nobody tells it these two: the network has learned them.
 #[test]
 fn completes_its_line_before_blocking() {
     let xs = [(4, 7), (5, 7), (6, 7), (7, 7)];
@@ -69,16 +70,16 @@ fn plays_the_same_game_everywhere() {
     let expected = [
         (10, 8),
         (10, 9),
-        (11, 9),
-        (11, 8),
+        (9, 9),
+        (11, 7),
         (9, 10),
         (9, 7),
-        (10, 10),
         (8, 10),
+        (10, 7),
+        (8, 7),
+        (7, 10),
         (9, 11),
-        (8, 12),
-        (8, 11),
-        (7, 11),
+        (9, 12),
     ];
     assert_eq!(cells, expected);
 }
@@ -105,7 +106,7 @@ fn another_network_is_another_version() {
     let version = TicTacToe::bot_version(BotKind::Intuition);
     assert_eq!(
         (version.get(), hasher.finish()),
-        (1, 12_082_773_151_168_000_729)
+        (2, 14_177_899_422_861_004_829)
     );
 }
 
