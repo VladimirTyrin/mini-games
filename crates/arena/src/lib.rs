@@ -13,6 +13,7 @@ mod game_lookup;
 mod game_seed;
 mod html_report;
 mod lab_bot;
+mod lab_game;
 mod match_setup;
 mod played_game;
 mod replay_writer;

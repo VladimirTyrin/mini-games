@@ -3,7 +3,7 @@
 // wasm-opt (binaryen).
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,11 +38,11 @@ if (process.env.MG_SKIP_WASM_OPT !== "1") {
     bindgenOut,
   ]);
 }
-// The network of TicTacToe's `intuition` bot: a file of its own, fetched when the bot first plays.
-copyFileSync(
-  resolve(repoRoot, "crates/games/tictactoe/models/intuition.bin"),
-  resolve(outDir, "intuition.bin"),
-);
+// The networks of bots (TicTacToe's `intuition`, Snake's `neural`): files of their own, fetched when
+// the bot first plays.
+for (const network of ["tictactoe/models/intuition.bin", "snake/models/neural.bin"]) {
+  copyFileSync(resolve(repoRoot, "crates/games", network), resolve(outDir, basename(network)));
+}
 if (existsSync(bindgenOut)) {
   console.log(`mg_wasm_bg.wasm: ${(statSync(bindgenOut).size / 1024).toFixed(0)} KiB`);
 }

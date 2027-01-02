@@ -67,6 +67,8 @@ export const match: Messages["match"] = {
     pause: "Пауза",
     speed: "Скорость",
     keysHint: "Пробел — пуск/пауза · ← → шаг · R — в начало · − + скорость",
+    bots: (versions: string) => `Боты: ${versions}`,
+    botVersion: (bot: string, version: number) => `${bot}\u00a0v${version}`,
     cannotOpen: (reason: string) => `Не удалось открыть повтор: ${reason}`,
     noReplay: "У этого матча нет повтора",
     fileTitle: "Повтор",

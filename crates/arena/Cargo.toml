@@ -17,6 +17,8 @@ path = "src/main.rs"
 mg-core.workspace = true
 mg-protocol = { workspace = true, features = ["json"] }
 mg-registry = { workspace = true, features = ["json", "bundled-bots"] }
+mg-snake.workspace = true
+mg-snake-lab.workspace = true
 mg-tictactoe.workspace = true
 mg-tictactoe-lab.workspace = true
 clap.workspace = true

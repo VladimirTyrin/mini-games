@@ -19,8 +19,8 @@ Known gaps left for later: `docs/tech_debt.md`.
   `bots/`, `tests/` (see `docs/adding-a-game.md`).
 - `crates/worlds/amoebae` (`mg-amoebae`) — the Amoebae world simulation and its bots; the server
   runs it in a task of its own (`docs/amoebae.md`).
-- `crates/lab/tictactoe` (`mg-tictactoe-lab`), `ml/tictactoe` — TicTacToe bots that learned to play
-  and their trainers (Python with type hints, PyTorch). Only the arena plays them, so floats are
+- `crates/lab/*` (`mg-tictactoe-lab`, `mg-snake-lab`), `ml/*` — TicTacToe and Snake bots that learned
+  to play and their trainers (Python with type hints, PyTorch). Only the arena plays them, so floats are
   fine there (`docs/bots.md`).
 - `proto/` — wire contract (protobuf; JSON mapping on the WebSocket, binary in replay files).
 - `client/` — Vue 3 + Pinia + Tailwind; `client/android` — Capacitor app.
@@ -51,6 +51,9 @@ Zero warnings: clippy and rustc warnings fail CI.
   from it; nothing reachable from input may panic (`unwrap`/`expect`/indexing are denied in game
   crates outside tests).
 - Every game passes `mg_core::conformance::run_all` and pins a `scripted_hash` golden value.
+- A bot that plays differently is a new version of it: a network trained further, another search,
+  other weights. In the same change raise its number in `HasBots::bot_version` and add a line on what
+  changed to the version log in `docs/bots.md`. Replays show the number.
 
 These invariants are for lockstep games (`crates/games/*`). Amoebae (`crates/worlds/amoebae`) is
 a server-authoritative persistent world, not lockstep: only the server runs it, so it uses `f32`

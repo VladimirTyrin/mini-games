@@ -152,6 +152,7 @@ impl WireBots for Snake {
             Ok(proto::SnakeBotKind::Random) => Ok(BotKind::Random),
             Ok(proto::SnakeBotKind::Careful) => Ok(BotKind::Careful),
             Ok(proto::SnakeBotKind::Strong) => Ok(BotKind::Strong),
+            Ok(proto::SnakeBotKind::Neural) => Ok(BotKind::Neural),
             Ok(proto::SnakeBotKind::Unspecified) => Err(WireError::Missing("bot_kind")),
             Err(_) => Err(WireError::UnknownEnumValue("bot_kind")),
         }
@@ -163,6 +164,7 @@ impl WireBots for Snake {
             BotKind::Random => proto::SnakeBotKind::Random,
             BotKind::Careful => proto::SnakeBotKind::Careful,
             BotKind::Strong => proto::SnakeBotKind::Strong,
+            BotKind::Neural => proto::SnakeBotKind::Neural,
         };
         proto::BotKind {
             game: Some(proto::bot_kind::Game::Snake(kind.into())),

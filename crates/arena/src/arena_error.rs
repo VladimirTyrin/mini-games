@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use mg_registry::CreateError;
+use mg_registry::{ApplyError, CreateError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArenaError {
@@ -30,8 +30,12 @@ pub enum ArenaError {
     Setup(#[from] CreateError),
     #[error("the learned bots know only the 15×15 board with five in a row")]
     LabBoard,
+    #[error("no learned bot plays {0}")]
+    NoLabBots(&'static str),
     #[error("cannot load a learned bot: {0}")]
-    LabModel(#[from] mg_tictactoe_lab::ModelError),
+    TicTacToeModel(#[from] mg_tictactoe_lab::ModelError),
+    #[error("cannot load a learned bot: {0}")]
+    SnakeModel(#[from] mg_snake_lab::ModelError),
     #[error("cannot write the report {}: {source}", path.display())]
     WriteReport {
         path: PathBuf,
@@ -40,6 +44,8 @@ pub enum ArenaError {
     },
     #[error("cannot encode the report: {0}")]
     EncodeReport(#[source] serde_json::Error),
+    #[error("a game does not play again from its own frames: {0}")]
+    PlayAgain(#[from] ApplyError),
     #[error("cannot write replay {}: {source}", path.display())]
     WriteReplay {
         path: PathBuf,

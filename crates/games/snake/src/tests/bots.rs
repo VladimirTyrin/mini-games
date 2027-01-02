@@ -95,7 +95,11 @@ fn boxed_in_bots_keep_their_direction() {
         &[(line(point(5, 5), Down, 3), Up), (wall_around, Down)],
     );
     put_food(&mut game, point(15, 15));
-    for kind in Snake::BOT_KINDS {
+    // Every way is death here; which of them the learned bot takes is up to its network.
+    let written_by_hand = Snake::BOT_KINDS
+        .iter()
+        .filter(|kind| **kind != BotKind::Neural);
+    for kind in written_by_hand {
         assert_eq!(decide(*kind, &game, 1), None, "{kind:?}");
     }
 }
@@ -330,7 +334,11 @@ fn strong_does_not_go_into_a_pocket_a_rival_may_close() {
 
 /// Plays `kinds` (one per seat) on `settings` until one snake is left or 3000 ticks pass: the
 /// winner's seat, if any.
-fn last_snake_standing(settings: crate::RawSettings, kinds: &[BotKind], seed: u64) -> Option<Slot> {
+pub(super) fn last_snake_standing(
+    settings: crate::RawSettings,
+    kinds: &[BotKind],
+    seed: u64,
+) -> Option<Slot> {
     let settings = <crate::Settings as mg_core::GameSettings>::parse(settings).unwrap();
     let bots = Slot::all(kinds.len())
         .zip(kinds)

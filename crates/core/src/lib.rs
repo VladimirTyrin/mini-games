@@ -20,6 +20,7 @@ mod bot;
 mod bot_mind;
 mod bot_seat;
 mod bot_turn;
+mod bot_version;
 mod budget;
 mod cancel_token;
 mod capped;
@@ -66,12 +67,14 @@ mod viewer;
 
 #[cfg(any(test, feature = "conformance"))]
 pub mod conformance;
+pub mod small_net;
 
 pub use authority::Authority;
 pub use awaiting::Awaiting;
 pub use bot::Bot;
 pub use bot_seat::BotSeat;
 pub use bot_turn::BotTurn;
+pub use bot_version::BotVersion;
 pub use budget::Budget;
 pub use cancel_token::CancelToken;
 pub use capped::Capped;

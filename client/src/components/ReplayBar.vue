@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 
 import { prefersTouch } from "@/input/prefers-touch";
 import { useGameKeys } from "@/input/use-game-keys";
+import { botVersions } from "@/games/seat-names";
 import { t } from "@/i18n";
 import type { ReplayMatchSource } from "@/match/replay-match-source";
 
@@ -20,6 +21,7 @@ onBeforeUnmount(off);
 const SPEEDS = [25, 50, 100, 200, 400] as const;
 const speedIndex = computed(() => SPEEDS.findIndex((value) => value === speed.value));
 const showsKeys = !prefersTouch();
+const bots = computed(() => botVersions(props.replay.header));
 
 function changeSpeed(by: number): void {
   const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, speedIndex.value + by))];
@@ -138,6 +140,9 @@ const BUTTON =
         </button>
       </div>
     </div>
+    <p v-if="bots.length > 0" class="text-center text-xs text-gray-400" data-testid="replay-bots">
+      {{ t.match.replay.bots(bots.join(", ")) }}
+    </p>
     <p v-if="showsKeys" class="text-center text-xs text-gray-500">
       {{ t.match.replay.keysHint }}
     </p>

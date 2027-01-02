@@ -23,8 +23,8 @@ mod view;
 
 pub use bots::{
     BotKind, ForcedPlay, IntuitionBot, LineBot, LineWeights, MINIMAX_BOT_BUDGET, MinimaxBot,
-    RANDOM_BOT_BUDGET, RandomBot, STRONG_BOT_BUDGET, StrongBot, TacticalBoard, WrongNetSize,
-    WrongWeightCount, load_intuition_net,
+    RANDOM_BOT_BUDGET, RandomBot, STRONG_BOT_BUDGET, StrongBot, TacticalBoard, WrongWeightCount,
+    load_intuition_net,
 };
 pub use game::TicTacToe;
 pub use io::{Command, WorldEvent};

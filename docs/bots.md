@@ -6,6 +6,7 @@ Every bot, wherever it runs, plays on the same Rust core as the server:
 |------|-------|------------|
 | Built-in bots (`minimax`, `random`, `efficient`) | `crates/games/*/src/bots` | the game crate; run by the authority (server, browser, arena) |
 | Learned bots for TicTacToe (`lines`, `zero`, `policy`) | `crates/lab/tictactoe`, trained by `ml/tictactoe` | the game crate; the arena only |
+| Snake's `neural` with its network before rounding (`policy`), and the games it learns in | `crates/lab/snake`, trained by `ml/snake` | the game crate; the arena only |
 | Local tournaments | `crates/arena` (`mg-arena`) | registry authority |
 | Rust network bots | `crates/bot-sdk` (`mg-bot-sdk`) | registry / typed mirror of the server's frames |
 
@@ -38,7 +39,7 @@ average length: 28.4 ticks
 - `--report FILE` writes one self-contained HTML page: the results, every game of the run and,
   for TicTacToe, its moves on the board (arrows step through moves and games, space plays).
 - `--bots` lists one bot per seat (names: the game's bot kinds and its learned bots, e.g.
-  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong` for Snake: Careful
+  `minimax`, `strong`, `intuition`, `random` for TicTacToe, `efficient`, `random`, `careful`, `strong`, `neural` for Snake: Careful
   also keeps off cells another head may enter and out of pockets shorter than itself, and breaks
   ties at random, so two of them cannot mirror each other forever).
 - Snake's `strong` plays each of its moves against every move of the two nearest rivals on copies
@@ -64,6 +65,24 @@ average length: 28.4 ticks
   client's replay viewer.
 - `--max-ticks` (default 100000) ends real-time games that never finish; they count as
   unfinished.
+
+## Versions
+
+Every built-in bot has a version, one number that grows by one (`HasBots::bot_version`). A match
+keeps the versions of its bots (`MatchSeat.bot_version`), so a replay says who exactly played:
+"Bots: Neural bot v1, Strong bot v1" under the replay's controls. Replays from before versions, and
+the arena's learned bots (named by their network's file, `policy@net.bin`), have none.
+
+**Raise the version whenever a bot starts to play differently**, above all after training a network
+further, and write down here what changed. A change that only makes it faster is not one. For the
+two networks a test reminds of it (`another_network_is_another_version`): it knows the network's
+hash and fails when the file changes. For the other bots only this rule does.
+
+| Bot | Version | Since | What changed |
+|---|---|---|---|
+| Snake `neural` | 1 | 2027-01-02 | The first one players meet. Eleven hours of training, the last seven of them on fields of every size against one to nine rivals; 72 % of duels won against `strong` v1 |
+| TicTacToe `intuition` | 1 | 2027-01-01 | Taught by 30,000 games of `strong`, then six rounds of play with itself (24,000 games); scores 28 % against `strong` v1 |
+| every other bot | 1 | 2027-01-02 | As they were when versions began |
 
 ## TicTacToe's `strong` bot
 
@@ -184,10 +203,84 @@ cp net.bin crates/lab/tictactoe/models/net.bin
   python ml/tictactoe/quantize.py net.pt strong.bin --out crates/games/tictactoe/models/intuition.bin
   ```
 
-  The games show it how large the numbers inside the network get. Then play `intuition,policy` in the
+  and a new version of the bot (see [Versions](#versions)). The games show it how large the numbers
+  inside the network get. Then play `intuition,policy` in the
   arena, and `the_network_in_the_game_is_the_trained_one` checks that both files are of one network.
 - The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
   size is refused.
+
+## Snake's `neural` bot
+
+`crates/games/snake/src/bots/neural`: a snake that learned to play, on any settings. `ml/snake` holds
+its trainers.
+
+```bash
+cargo run --release -p mg-arena -- --game snake --bots neural,strong,strong,strong --games 200
+```
+
+A small network (387,028 weights, a third of a millisecond a move) steers by what the snake sees
+right now: no search, no copies of the game. It sees a square of 21×21 cells around its head, turned
+so that the snake always heads up (`Sight`): in how many ticks each cell clears, its own body, rivals'
+heads and where they may go, food; and a few numbers, such as its length and its lead. It answers
+with left, straight on or right. Only ending a match already won is written by hand.
+
+Like `intuition`'s, the network (`models/neural.bin`, 381 KB) is in whole numbers, a byte per weight
+(`mg_core::small_net`), and the browser fetches it when the bot first plays. `policy` in the arena is
+the same network before rounding (`crates/lab/snake`): it turns otherwise once in fifty moves, where two turns look
+about as good.
+
+The network in the repository learned for eleven hours and is stronger than `strong`, the best of the
+built-in bots, which looks ahead. One of its tricks: when it is ahead on points, it rams the rival's
+head; both die, and the points decide (24 % of the duels it wins against `strong`).
+
+| Against | Games won | An equal would win |
+|---|---|---|
+| three `careful` | 97 % ± 2.5 of 200 | 25 % |
+| three `strong` | 49 % ± 4.9 of 400 | 25 % |
+| one `strong` | 72 % ± 2.8 of 1000 | 50 % |
+
+On other settings, against `strong`, beside what it won before the last seven hours (`policy`, the
+same games for both):
+
+| Settings | Games won | Before | An equal would win |
+|---|---|---|---|
+| duel, walls | 80 % ± 5.5 of 200 | 65 % | 50 % |
+| duel, 10×10 | 42 % ± 6.8 of 200 | 27 % | 50 % |
+| duel, 10×10, walls | 57 % ± 6.8 of 200 | 36 % | 50 % |
+| duel, 25×25 | 60 % ± 9.4 of 100 | 59 % | 50 % |
+| duel, five pieces of food | 66 % ± 6.5 of 200 | 55 % | 50 % |
+| three rivals, dead snakes stay | 40 % ± 6.9 of 200 | 35 % | 25 % |
+| nine rivals, 25×25, five pieces of food | 20 % ± 7.8 of 100 | 17 % | 10 % |
+
+### Training
+
+```bash
+cargo build --release -p mg-snake-lab
+# First it learns to turn as `strong` does, then plays itself and the built-in bots (PPO).
+python ml/snake/train.py imitate --gym target/release/snake-gym --out taught.pt --minutes 1.3
+python ml/snake/train.py play --start taught.pt --gym target/release/snake-gym --out first.pt --minutes 60
+# Then mostly against `strong`, in games long enough to see how they end.
+python ml/snake/train.py play --start first.pt --gym target/release/snake-gym --out second.pt --minutes 180 \
+  --with-bots 80 --longest-game 6000
+# Then the same for a night, with one to ten snakes at a table and more of the small fields.
+python ml/snake/train.py play --start second.pt --gym target/release/snake-gym --out net.pt --minutes 403 \
+  --with-bots 80 --longest-game 6000
+python ml/snake/exam.py net.pt --gym target/release/snake-gym
+python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
+python ml/snake/quantize.py net.pt crates/games/snake/models/neural.bin --gym target/release/snake-gym
+```
+
+- A new network in the game is a new version of the bot: see [Versions](#versions).
+- `snake-gym` plays a thousand games side by side and talks to the trainer through its input and
+  output; the trainer gets through about 2.5 million turns a minute on an RTX 5080 Laptop. Half of the
+  tables have other settings than the game's own: field size, walls, dead snakes, food.
+- The hour won 18 % of games against three `strong`, the three hours after it 40 %. Their exams, every
+  half an hour from the first: 29, 36, 37, 46, 48, 47 %. The night made it 49 % and helped most in
+  duels and on small fields; its last hour changed nothing the arena could tell.
+- The reward is mostly for winning; a little for food and for outliving others, and dying costs.
+- `exam.py` is a quick check that calls long games off, so the arena has the last word.
+  `policy@net.bin` there is the bot with that network.
+- The shape of the network is written in `net.py`, in `net.rs` and in `steering_net.rs`; a file of another size is refused.
 
 ## Rust network bots (`mg-bot-sdk`)
 

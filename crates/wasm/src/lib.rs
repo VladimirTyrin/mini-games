@@ -23,8 +23,9 @@ mod sea_battle_draft;
 mod settings_problem;
 
 pub use catalog::{
-    bot_kinds_delimited, bot_kinds_for_settings_delimited, default_settings, game_catalog_json,
-    load_intuition_net, setting_ranges_json, snake_survival_bonus, validate_settings,
+    bot_kinds_delimited, bot_kinds_for_settings_delimited, bot_version_of, default_settings,
+    game_catalog_json, load_intuition_net, load_neural_net, setting_ranges_json,
+    snake_survival_bonus, validate_settings,
 };
 pub use local_host::LocalHost;
 pub use match_mirror::MatchMirror;

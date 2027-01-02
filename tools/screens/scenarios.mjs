@@ -5,6 +5,8 @@
 // expression true once the scenario got where it meant to (a click on a button that is not there
 // does nothing, and the check would then look at the wrong screen); the visit fails otherwise.
 
+import { readFileSync } from "node:fs";
+
 const click = (testId) =>
   `document.querySelector('[data-testid="${testId}"]')?.click()`;
 const wait = (ms) => `await new Promise((r) => setTimeout(r, ${ms}))`;
@@ -108,6 +110,13 @@ const threeMorePeople = ["Юля", "Вова", "Alexandra"].map(addPerson);
  */
 const writeYatzyLines = (turns) =>
   `for (let turn = 0; turn < ${turns}; turn++) { document.querySelector('[data-testid^="yatzy-line-"]')?.click(); ${wait(60)}; [...document.querySelectorAll('[data-testid^="yatzy-points-"]')].at(-1)?.click(); ${wait(60)}; ${click("yatzy-write")}; ${wait(420)}; }`;
+
+/** Snakes of every bot; after a change to the rules, play one anew (`mg-arena --replays`). */
+const REPLAY = readFileSync(
+  new URL("snake.mgreplay", import.meta.url),
+).toString("base64");
+/** Picks the file as a player would in the dialog the page cannot drive. */
+const openReplay = `{ const bytes = Uint8Array.from(atob("${REPLAY}"), (char) => char.charCodeAt(0)); const files = new DataTransfer(); files.items.add(new File([bytes], "snake.mgreplay")); const input = document.querySelector('input[type="file"]'); if (input) { input.files = files.files; input.dispatchEvent(new Event("change")); } }`;
 
 const GAMES = Object.keys(GAME_STARTS);
 
@@ -330,6 +339,18 @@ export const SCENARIOS = [
     steps: [...GAME_STARTS[game], openHelp],
     reached: present("[role=dialog]"),
   })),
+  {
+    id: "replay",
+    route: "/",
+    inGame: true,
+    steps: [
+      waitFor('input[type="file"]'),
+      openReplay,
+      waitFor('[data-testid="replay-bots"]'),
+      wait(1500),
+    ],
+    reached: present('[data-testid="replay-bots"]'),
+  },
   {
     // The result over a game: a TicTacToe against a bot played out by taking the first free cell.
     id: "result",

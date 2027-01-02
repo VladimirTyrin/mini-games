@@ -5,5 +5,6 @@ mod crashes;
 mod end;
 mod food;
 mod movement;
+mod neural_bot;
 mod setup;
 mod support;

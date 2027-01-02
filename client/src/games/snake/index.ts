@@ -19,6 +19,8 @@ function botKey(kind: BotKind): keyof typeof t.games.snake.bots {
       return "careful";
     case SnakeBotKind.STRONG:
       return "strong";
+    case SnakeBotKind.NEURAL:
+      return "neural";
     default:
       return "efficient";
   }

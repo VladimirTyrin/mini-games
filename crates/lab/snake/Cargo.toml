@@ -1,0 +1,24 @@
+[package]
+name = "mg-snake-lab"
+description = "The games Snake's neural bot learns in, and its network as trained"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "snake-gym"
+path = "src/bin/gym/main.rs"
+
+[dependencies]
+mg-core.workspace = true
+mg-snake.workspace = true
+clap.workspace = true
+ndarray = "0.16"
+thiserror = "2"
+
+[dev-dependencies]
+mg-snake = { workspace = true, features = ["bundled-net"] }

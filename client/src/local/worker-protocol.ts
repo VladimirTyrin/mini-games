@@ -1,3 +1,6 @@
+/** A bot that plays by a neural network: TicTacToe's `intuition`, Snake's `neural`. */
+export type BotNetwork = "intuition" | "neural";
+
 /** Messages between the page and the local-authority worker (binary protobuf payloads). */
 export type ToWorker =
   | {
@@ -7,8 +10,8 @@ export type ToWorker =
       seedLow: number;
       /** Seats whose secrets a spectator is shown; 0 when the person here plays. */
       watchedSeats: number;
-      /** A seat is TicTacToe's `intuition` bot, whose network is a download of its own. */
-      needsIntuitionNet: boolean;
+      /** Of the bots at the table: each network is a download of its own. */
+      botNetworks: BotNetwork[];
     }
   | { type: "submit"; requestId: number; slot: number; command: Uint8Array }
   | { type: "submitSecret"; requestId: number; slot: number; command: Uint8Array }

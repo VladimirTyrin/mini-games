@@ -1,6 +1,9 @@
-use super::convolution::{CHANNELS, Convolution, MAX_ACTIVATION};
+use mg_core::small_net::{Convolution, Grid, WrongNetSize, activations};
+
 use crate::model::{Board, Mark};
-use crate::settings::Dimensions;
+
+/// Features of every cell the network works with.
+const CHANNELS: usize = 48;
 
 /// The side to move's marks, the other side's, and ones, so that the network sees the edge.
 const PLANES: usize = 3;
@@ -17,12 +20,6 @@ pub(crate) struct PolicyNet {
     stem: Stem,
     blocks: Vec<[Inner; 2]>,
     head: Head,
-}
-
-/// These bytes are no network of ours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WrongNetSize {
-    pub found: usize,
 }
 
 impl PolicyNet {
@@ -51,7 +48,11 @@ impl PolicyNet {
 
     /// A score per cell in row-major order, marked cells included, for `to_move`.
     pub(crate) fn scores(&self, board: &Board, to_move: Mark) -> Vec<i32> {
-        let dimensions: Dimensions = board.dimensions();
+        let dimensions = board.dimensions();
+        let grid = Grid {
+            width: dimensions.width() as usize,
+            height: dimensions.height() as usize,
+        };
         let planes: Vec<i16> = board
             .cells()
             .iter()
@@ -60,21 +61,15 @@ impl PolicyNet {
                 [is_own, mark.is_some() && !is_own, true].map(i16::from)
             })
             .collect();
-        let mut cells = activations(self.stem.apply(&planes, dimensions));
+        let mut cells = activations(self.stem.apply(&planes, grid, 1));
         for [first, second] in &self.blocks {
-            let inside = activations(first.apply(&cells, dimensions));
-            let mut sums = second.apply(&inside, dimensions);
+            let inside = activations(first.apply(&cells, grid, 1));
+            let mut sums = second.apply(&inside, grid, 1);
             for (sum, &cell) in sums.iter_mut().zip(&cells) {
                 *sum = sum.saturating_add(i32::from(cell));
             }
             cells = activations(sums);
         }
-        self.head.apply(&cells, dimensions)
+        self.head.apply(&cells, grid, 1)
     }
-}
-
-fn activations(sums: Vec<i32>) -> Vec<i16> {
-    sums.into_iter()
-        .map(|sum| sum.clamp(0, MAX_ACTIVATION) as i16)
-        .collect()
 }

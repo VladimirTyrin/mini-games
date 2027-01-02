@@ -13,6 +13,7 @@ import {
 } from "@/proto/minigames/v2/match_pb";
 import { CommonRefusal, RefusalSchema } from "@/proto/minigames/v2/refusal_pb";
 import { ReplayFileSchema } from "@/proto/minigames/v2/replay_pb";
+import { SnakeBotKind } from "@/proto/minigames/v2/snake_pb";
 import { TicTacToeBotKind } from "@/proto/minigames/v2/tictactoe_pb";
 import { CommandRejectedError } from "@/match/command-rejected-error";
 import type {
@@ -25,20 +26,31 @@ import { Emitter } from "@/net/emitter";
 import { commonRefusal } from "@/match/common-refusal";
 import { refusalText } from "@/util/refusal-text";
 
-import type { FromWorker, ToWorker } from "./worker-protocol";
+import type { BotNetwork, FromWorker, ToWorker } from "./worker-protocol";
 
 interface Pending {
   resolve: (value: Uint8Array | null) => void;
   reject: (error: Error) => void;
 }
 
-/** Match against bots (or alone) with the authority in a Web Worker: no server, no network. */
 /**
  * `hidden`: the tab or app is in the background; `player`: the player paused; `help`: the player
  * is reading how to play.
  */
 export type PauseReason = "hidden" | "player" | "help";
 
+/** The networks the bots at the table play by, each once. */
+function botNetworksOf(header: MatchHeader): BotNetwork[] {
+  const networks = new Set<BotNetwork>();
+  for (const { botKind } of header.seats) {
+    const game = botKind?.game;
+    if (game?.case === "tictactoe" && game.value === TicTacToeBotKind.INTUITION) networks.add("intuition");
+    if (game?.case === "snake" && game.value === SnakeBotKind.NEURAL) networks.add("neural");
+  }
+  return [...networks];
+}
+
+/** Match against bots (or alone) with the authority in a Web Worker: no server, no network. */
 export class LocalMatchSource implements MatchSource {
   readonly kind = "local";
   private readonly events = new Emitter<MatchSourceEvents>();
@@ -83,10 +95,7 @@ export class LocalMatchSource implements MatchSource {
       seedHigh: seed[0] ?? 0,
       seedLow: seed[1] ?? 0,
       watchedSeats: this.seatsHere.length === 0 ? this.header.seats.length : 0,
-      needsIntuitionNet: this.header.seats.some(
-        ({ botKind }) =>
-          botKind?.game.case === "tictactoe" && botKind.game.value === TicTacToeBotKind.INTUITION,
-      ),
+      botNetworks: botNetworksOf(this.header),
     });
   }
 

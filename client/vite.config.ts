@@ -73,11 +73,12 @@ export default defineConfig({
           // A bot's network loads when the bot first plays. Its name has the hash of its contents:
           // the copy kept here is good until the network changes, whatever else a release brings.
           {
-            urlPattern: ({ url }) => /\/assets\/intuition-[^/]+\.bin$/.test(url.pathname),
+            urlPattern: ({ url }) => /\/assets\/(intuition|neural)-[^/]+\.bin$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "bot-networks",
-              expiration: { maxEntries: 1 },
+              // Both networks, and the ones they replaced: neither pushes the other out.
+              expiration: { maxEntries: 4 },
               cacheableResponse: { statuses: [200] },
             },
           },

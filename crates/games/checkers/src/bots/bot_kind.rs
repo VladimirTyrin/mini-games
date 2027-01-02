@@ -1,4 +1,4 @@
-use mg_core::{Bot, HasBots};
+use mg_core::{Bot, BotVersion, HasBots};
 
 use super::{EasyBot, SearchBot, SearchMemory};
 use crate::game::Checkers;
@@ -41,6 +41,12 @@ impl HasBots for Checkers {
                 MASTER_MAX_DEPTH,
                 SearchMemory::TranspositionTable,
             )),
+        }
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Easy | BotKind::Medium | BotKind::Hard | BotKind::Master => BotVersion::new(1),
         }
     }
 

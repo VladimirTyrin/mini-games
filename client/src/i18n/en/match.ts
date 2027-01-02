@@ -70,6 +70,8 @@ export const match = {
     pause: "Pause",
     speed: "Speed",
     keysHint: "Space play/pause · ← → step · R restart · − + speed",
+    bots: (versions: string) => `Bots: ${versions}`,
+    botVersion: (bot: string, version: number) => `${bot}\u00a0v${version}`,
     cannotOpen: (reason: string) => `Cannot open the replay: ${reason}`,
     noReplay: "This match has no replay",
     fileTitle: "Replay",

@@ -1,4 +1,4 @@
-use mg_core::{Bot, GameSettings, HasBots};
+use mg_core::{Bot, BotVersion, GameSettings, HasBots};
 
 use super::intuition::{IntuitionBot, intuition_net};
 use super::minimax_bot::MinimaxBot;
@@ -38,6 +38,14 @@ impl HasBots for TicTacToe {
             BotKind::Random => Box::new(RandomBot),
             BotKind::Strong => Box::new(StrongBot),
             BotKind::Intuition => Box::new(IntuitionBot),
+        }
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Minimax | BotKind::Random | BotKind::Strong | BotKind::Intuition => {
+                BotVersion::new(1)
+            }
         }
     }
 

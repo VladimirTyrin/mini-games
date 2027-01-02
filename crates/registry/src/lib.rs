@@ -96,6 +96,17 @@ macro_rules! bot_kinds_for_settings {
     };
 }
 
+macro_rules! bot_version_for {
+    (bots, $game:path, $bot:expr, $kind:expr) => {{
+        use mg_core::HasBots;
+        use mg_protocol::WireBots;
+        Ok(<$game>::bot_version(<$game>::bot_kind_from_wire($bot)?))
+    }};
+    (no_bots, $game:path, $bot:expr, $kind:expr) => {
+        Err(CreateError::NoBots($kind.info().name))
+    };
+}
+
 macro_rules! validate_bot_for {
     (bots, $game:path, $settings:expr, $bot:expr, $kind:expr) => {{
         use mg_core::HasBots;
@@ -151,6 +162,16 @@ macro_rules! define_dispatch {
         pub fn bot_kinds(kind: GameKind) -> Vec<proto::BotKind> {
             match kind {
                 $(GameKind::$kind => bot_kinds_for!($bots, $game, BOT_KINDS),)*
+            }
+        }
+
+        /// Which make of `bot`, one of the game's, this build has.
+        pub fn bot_version(
+            kind: GameKind,
+            bot: &proto::BotKind,
+        ) -> Result<mg_core::BotVersion, CreateError> {
+            match kind {
+                $(GameKind::$kind => bot_version_for!($bots, $game, bot, kind),)*
             }
         }
 

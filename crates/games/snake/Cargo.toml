@@ -8,6 +8,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The network of the `neural` bot, in the binary. The browser loads it when it is needed.
+bundled-net = []
+
 [dependencies]
 mg-core.workspace = true
 

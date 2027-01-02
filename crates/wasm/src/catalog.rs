@@ -1,6 +1,7 @@
+use mg_core::small_net::WrongNetSize;
 use mg_core::{PlayerSpec, ScoreKind};
 use mg_protocol::proto;
-use mg_registry::{GameKind, bot_kinds, bot_kinds_for_settings, create_mirror};
+use mg_registry::{GameKind, bot_kinds, bot_kinds_for_settings, bot_version, create_mirror};
 use prost::Message;
 use wasm_bindgen::prelude::*;
 
@@ -54,6 +55,12 @@ pub fn bot_kinds_delimited(game_id: &str) -> Result<Vec<u8>, JsError> {
     encode_bot_kinds(&bot_kinds(kind_by_id(game_id)?))
 }
 
+/// Which make of the bot (an encoded `BotKind`) this build has.
+#[wasm_bindgen(js_name = botVersion)]
+pub fn bot_version_of(game_id: &str, bot: &[u8]) -> Result<u16, JsError> {
+    Ok(bot_version(kind_by_id(game_id)?, &proto::BotKind::decode(bot)?)?.get())
+}
+
 /// Those of them that can play under `settings`; all of them while the settings are invalid (a
 /// form being edited).
 #[wasm_bindgen(js_name = botKindsForSettings)]
@@ -77,8 +84,17 @@ fn encode_bot_kinds(kinds: &[proto::BotKind]) -> Result<Vec<u8>, JsError> {
 /// Gives TicTacToe's `intuition` bot its network, without which no match with it can start.
 #[wasm_bindgen(js_name = loadIntuitionNet)]
 pub fn load_intuition_net(bytes: &[u8]) -> Result<(), JsError> {
-    mg_tictactoe::load_intuition_net(bytes)
-        .map_err(|error| JsError::new(&format!("a network of {} bytes is not ours", error.found)))
+    mg_tictactoe::load_intuition_net(bytes).map_err(wrong_net)
+}
+
+/// The same for Snake's `neural` bot.
+#[wasm_bindgen(js_name = loadNeuralNet)]
+pub fn load_neural_net(bytes: &[u8]) -> Result<(), JsError> {
+    mg_snake::load_neural_net(bytes).map_err(wrong_net)
+}
+
+fn wrong_net(error: WrongNetSize) -> JsError {
+    JsError::new(&format!("a network of {} bytes is not ours", error.found))
 }
 
 /// JSON array of `{"field","min","max"}` bounds of the numeric settings, as the game enforces

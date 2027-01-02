@@ -1,16 +1,14 @@
-use crate::settings::Dimensions;
+use super::grid::Grid;
 
-/// Features of every cell the network works with.
-pub(super) const CHANNELS: usize = 48;
 /// Activations are cut off here, which keeps the sums within 32 bits.
-pub(super) const MAX_ACTIVATION: i32 = 4095;
+pub const MAX_ACTIVATION: i32 = 4095;
 const MULTIPLIER_BITS: u32 = 20;
 const BIAS_BITS: u32 = 8;
 
 /// A layer that looks at a cell and, with nine `NEIGHBOURS`, at the cells around it (nothing is
-/// beyond the edge). Whole numbers all through, so it gives the same on every machine.
+/// beyond the edge). With one neighbour on a grid of one cell it is a dense layer.
 #[derive(Debug)]
-pub(super) struct Convolution<const NEIGHBOURS: usize, const INPUTS: usize, const OUTPUTS: usize> {
+pub struct Convolution<const NEIGHBOURS: usize, const INPUTS: usize, const OUTPUTS: usize> {
     /// By neighbour, then input, then output: the innermost loop runs over outputs, and an input
     /// that is zero, as about half of them are, is skipped whole.
     weights: Vec<i8>,
@@ -28,10 +26,10 @@ impl<const NEIGHBOURS: usize, const INPUTS: usize, const OUTPUTS: usize>
     Convolution<NEIGHBOURS, INPUTS, OUTPUTS>
 {
     const WEIGHTS: usize = NEIGHBOURS * INPUTS * OUTPUTS;
-    pub(super) const BYTES: usize = Self::WEIGHTS + 2 * 4 * OUTPUTS;
+    pub const BYTES: usize = Self::WEIGHTS + 2 * 4 * OUTPUTS;
 
     /// Takes its [`BYTES`](Self::BYTES) off `rest`; `None` when there are not as many.
-    pub(super) fn read(rest: &mut &[u8]) -> Option<Self> {
+    pub fn read(rest: &mut &[u8]) -> Option<Self> {
         let (own, left) = rest.split_at_checked(Self::BYTES)?;
         *rest = left;
         let (weights, scales) = own.split_at_checked(Self::WEIGHTS)?;
@@ -50,23 +48,26 @@ impl<const NEIGHBOURS: usize, const INPUTS: usize, const OUTPUTS: usize>
         })
     }
 
-    /// `cells` has `INPUTS` numbers per cell, the result `OUTPUTS`.
-    pub(super) fn apply(&self, cells: &[i16], dimensions: Dimensions) -> Vec<i32> {
-        let mut result = vec![0; dimensions.cell_count() * OUTPUTS];
-        for (point, sums) in dimensions
-            .points()
-            .zip(result.chunks_exact_mut(OUTPUTS.max(1)))
-        {
-            let reach: std::ops::RangeInclusive<i32> = if NEIGHBOURS == 1 { 0..=0 } else { -1..=1 };
-            let neighbours = reach
-                .clone()
-                .flat_map(|dy| reach.clone().map(move |dx| (dx, dy)));
+    /// `cells` has `INPUTS` numbers per cell of `grid`, the result `OUTPUTS` per cell of
+    /// `grid.thinned(stride)`.
+    pub fn apply(&self, cells: &[i16], grid: Grid, stride: usize) -> Vec<i32> {
+        let thinned = grid.thinned(stride);
+        let mut result = vec![0; thinned.cell_count() * OUTPUTS];
+        let places = (0..thinned.height).flat_map(|y| (0..thinned.width).map(move |x| (x, y)));
+        let reach = usize::from(NEIGHBOURS > 1);
+        for ((x, y), sums) in places.zip(result.chunks_exact_mut(OUTPUTS.max(1))) {
+            let neighbours =
+                (0..=2 * reach).flat_map(|down| (0..=2 * reach).map(move |right| (right, down)));
             let kernels = self.weights.chunks_exact((INPUTS * OUTPUTS).max(1));
-            for ((dx, dy), kernel) in neighbours.zip(kernels) {
-                let features = point
-                    .offset(dx, dy)
-                    .and_then(|point| dimensions.index_of(point))
-                    .and_then(|cell| cells.get(cell * INPUTS..(cell + 1) * INPUTS))
+            for ((right, down), kernel) in neighbours.zip(kernels) {
+                // Shifted by `reach`, so that nothing is below zero.
+                let (x, y) = (x * stride + right, y * stride + down);
+                if x < reach || y < reach || x - reach >= grid.width || y - reach >= grid.height {
+                    continue;
+                }
+                let cell = (y - reach) * grid.width + x - reach;
+                let features = cells
+                    .get(cell * INPUTS..(cell + 1) * INPUTS)
                     .unwrap_or_default();
                 for (&feature, weights) in features
                     .iter()
@@ -85,4 +86,11 @@ impl<const NEIGHBOURS: usize, const INPUTS: usize, const OUTPUTS: usize>
         }
         result
     }
+}
+
+/// What a layer's sums are to the next one.
+pub fn activations(sums: Vec<i32>) -> Vec<i16> {
+    sums.into_iter()
+        .map(|sum| sum.clamp(0, MAX_ACTIVATION) as i16)
+        .collect()
 }

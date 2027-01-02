@@ -1,13 +1,14 @@
-use mg_core::{Authority, BotSeat, GameSettings, HasBots, OpeningBot, PlayerSpec, Slot};
-use mg_protocol::WireBots;
+use std::fmt::Debug;
+
+use mg_core::{Authority, BotSeat, OpeningBot, PlayerSpec, Slot};
 use mg_registry::{BotOpening, CreateError, DynAuthority, GameKind, SeatSpec, erase_authority};
-use mg_tictactoe::{RandomBot, TicTacToe};
-use mg_tictactoe_lab::{BOARD_SIDE, WIN_COUNT};
+use mg_snake::Snake;
+use mg_tictactoe::TicTacToe;
 
 use crate::arena_bot::{ArenaBot, BotSource};
 use crate::arena_config::ArenaConfig;
 use crate::arena_error::ArenaError;
-use crate::lab_bot::LabModels;
+use crate::lab_game::LabGame;
 
 const OPENING_BOT: &str = "random";
 
@@ -23,13 +24,7 @@ enum MatchMaker {
     /// Built-in bots only: the registry makes the match, as the server does.
     Registry(Vec<SeatSpec>),
     /// The registry does not know learned bots, so their matches are put together here.
-    Lab(Box<LabMatchMaker>),
-}
-
-#[derive(Debug)]
-struct LabMatchMaker {
-    settings: mg_tictactoe::Settings,
-    models: LabModels,
+    Lab(Box<dyn MakeMatch>),
 }
 
 impl<'a> MatchSetup<'a> {
@@ -39,7 +34,11 @@ impl<'a> MatchSetup<'a> {
             .iter()
             .any(|bot| matches!(bot.source, BotSource::Lab { .. }));
         let maker = if has_lab_bots {
-            MatchMaker::Lab(Box::new(LabMatchMaker::new(config)?))
+            MatchMaker::Lab(match game {
+                GameKind::TicTacToe => Box::new(LabMatchMaker::<TicTacToe>::new(config, game)?),
+                GameKind::Snake => Box::new(LabMatchMaker::<Snake>::new(config, game)?),
+                _ => return Err(ArenaError::NoLabBots(game.info().id)),
+            })
         } else {
             MatchMaker::Registry(registry_seats(config, game)?)
         };
@@ -64,8 +63,11 @@ impl<'a> MatchSetup<'a> {
                 )?)
             }
             MatchMaker::Lab(maker) => {
-                let bots = bots_by_slot.iter().map(|&bot| &self.config.bots[bot]);
-                maker.create_authority(bots, self.config.opening_moves, seed)
+                let bots: Vec<&ArenaBot> = bots_by_slot
+                    .iter()
+                    .map(|&bot| &self.config.bots[bot])
+                    .collect();
+                maker.create_authority(&bots, self.config.opening_moves, seed)
             }
         }
     }
@@ -92,42 +94,61 @@ fn registry_seats(config: &ArenaConfig, game: GameKind) -> Result<Vec<SeatSpec>,
         .collect()
 }
 
-impl LabMatchMaker {
-    fn new(config: &ArenaConfig) -> Result<Self, ArenaError> {
-        let settings = mg_registry::parse_settings::<TicTacToe>(&config.settings)?;
-        let raw = settings.to_raw();
-        let side = BOARD_SIDE as u32;
-        if (raw.field_width, raw.field_height, raw.win_count) != (side, side, WIN_COUNT) {
-            return Err(ArenaError::LabBoard);
-        }
+/// Makes matches of one game whose learned bots are loaded.
+trait MakeMatch: Debug + Send + Sync {
+    fn create_authority(
+        &self,
+        bots: &[&ArenaBot],
+        opening_moves: u32,
+        seed: u64,
+    ) -> Result<Box<dyn DynAuthority>, ArenaError>;
+}
+
+#[derive(Debug)]
+struct LabMatchMaker<G: LabGame> {
+    settings: G::Settings,
+    models: G::Models,
+    opening_bot: G::BotKind,
+}
+
+impl<G: LabGame> LabMatchMaker<G> {
+    fn new(config: &ArenaConfig, game: GameKind) -> Result<Self, ArenaError> {
+        let settings = mg_registry::parse_settings::<G>(&config.settings)?;
+        let opening_bot = ArenaBot::find(game, OPENING_BOT)?.built_in_kind()?;
         Ok(Self {
+            models: G::load_models(&settings, &config.bots)?,
             settings,
-            models: LabModels::load(&config.bots)?,
+            opening_bot: G::bot_kind_from_wire(&opening_bot).map_err(CreateError::from)?,
         })
     }
+}
 
-    fn create_authority<'b>(
+impl<G: LabGame> MakeMatch for LabMatchMaker<G> {
+    fn create_authority(
         &self,
-        bots: impl Iterator<Item = &'b ArenaBot>,
+        bots: &[&ArenaBot],
         opening_moves: u32,
         seed: u64,
     ) -> Result<Box<dyn DynAuthority>, ArenaError> {
         let mut seats = Vec::new();
-        for (slot, bot) in Slot::all(usize::from(u8::MAX)).zip(bots) {
+        for (slot, bot) in Slot::all(bots.len()).zip(bots) {
             let mut seat = match &bot.source {
-                BotSource::Lab { bot, net } => self.models.seat(*bot, net.as_deref(), slot),
+                BotSource::Lab { bot: kind, net } => {
+                    G::seat(&self.models, *kind, net.as_deref(), slot)
+                        .ok_or_else(|| ArenaError::ArenaOnlyBot(bot.name.clone()))?
+                }
                 BotSource::BuiltIn(kind) => {
-                    let kind = TicTacToe::bot_kind_from_wire(kind).map_err(CreateError::from)?;
+                    let kind = G::bot_kind_from_wire(kind).map_err(CreateError::from)?;
                     BotSeat {
                         slot,
-                        bot: TicTacToe::make_bot(kind),
-                        budget_nodes: TicTacToe::default_bot_budget(kind),
+                        bot: G::make_bot(kind),
+                        budget_nodes: G::default_bot_budget(kind),
                     }
                 }
             };
             if opening_moves > 0 {
                 seat.bot = Box::new(OpeningBot::new(
-                    Box::new(RandomBot),
+                    G::make_bot(self.opening_bot),
                     opening_moves,
                     seat.bot,
                 ));

@@ -11,13 +11,15 @@ export const snake = {
     random: "Random bot",
     careful: "Careful bot",
     strong: "Strong bot",
+    neural: "Neural bot",
     efficient: "Efficient bot",
   },
   /** What sets a bot apart, for the setup screen: short and without jargon. */
   botNotes: {
     random: "Wanders about and only tries not to crash",
     careful: "Goes for the food but keeps clear of other snakes and tight spots",
-    strong: "The strongest: thinks ahead and crowds its rivals out",
+    strong: "Thinks ahead and crowds its rivals out",
+    neural: "Learned by playing millions of games: turns on instinct and may ram you when it is ahead",
     efficient: "Rushes to the nearest food and often ends up trapped",
   },
   controls: {

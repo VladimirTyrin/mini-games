@@ -1,4 +1,4 @@
-use mg_core::{Bot, HasBots};
+use mg_core::{Bot, BotVersion, HasBots};
 
 use crate::bots::HunterBot;
 use crate::game::SeaBattle;
@@ -23,6 +23,12 @@ impl HasBots for SeaBattle {
 
     fn make_bot(kind: BotKind) -> Box<dyn Bot<Self>> {
         Box::new(HunterBot::new(kind))
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Easy | BotKind::Medium | BotKind::Hard => BotVersion::new(1),
+        }
     }
 
     fn default_bot_budget(_kind: BotKind) -> u64 {

@@ -88,6 +88,11 @@ export function botKindsForSettings(settings: GameSettings): BotKind[] {
   return decodeBotKinds(wasm.botKindsForSettings(toBinary(GameSettingsSchema, settings)));
 }
 
+/** Which make of the bot this build has; a replay keeps it. */
+export function botVersion(gameId: string, kind: BotKind): number {
+  return wasm.botVersion(gameId, toBinary(BotKindSchema, kind));
+}
+
 function decodeBotKinds(bytes: Uint8Array): BotKind[] {
   const reader = new BinaryReader(bytes);
   const kinds: BotKind[] = [];

@@ -1,4 +1,4 @@
-use mg_core::{Bot, HasBots};
+use mg_core::{Bot, BotVersion, HasBots};
 
 use super::guessing_bot::GuessingBot;
 use crate::game::WordHunt;
@@ -25,6 +25,12 @@ impl HasBots for WordHunt {
 
     fn make_bot(kind: BotKind) -> Box<dyn Bot<Self>> {
         Box::new(GuessingBot::new(kind))
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Easy | BotKind::Medium | BotKind::Hard => BotVersion::new(1),
+        }
     }
 
     fn default_bot_budget(_kind: BotKind) -> u64 {

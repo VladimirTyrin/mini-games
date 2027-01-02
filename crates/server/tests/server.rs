@@ -258,6 +258,15 @@ async fn bot_opponent_answers_every_move() {
             .await,
     );
     let header = host.expect(match_started).await;
+    assert_eq!(
+        header
+            .seats
+            .iter()
+            .map(|seat| seat.bot_version > 0)
+            .collect::<Vec<_>>(),
+        [false, true],
+        "a bot's seat says which make of it plays, a person's nothing"
+    );
     // The host plays the centre; the minimax bot (slot 1) must answer with a frame of its own.
     expect_ok(host.request(place(&header.match_id, 1, 1)).await);
     host.expect(|m| match &m.message {

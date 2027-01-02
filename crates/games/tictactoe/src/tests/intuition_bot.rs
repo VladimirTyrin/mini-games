@@ -1,4 +1,4 @@
-use mg_core::{Bot, Budget, CoreRng, Game, HasBots};
+use mg_core::{Bot, Budget, CoreRng, Game, HasBots, StateHasher};
 
 use super::bots::{play_out, random_position};
 use super::{HOST, decide, new_game, position, settings};
@@ -94,6 +94,19 @@ fn plays_only_five_in_a_row() {
         &settings(3, 3, 3)
     ));
     assert!(TicTacToe::can_bot_play(BotKind::Strong, &settings(3, 3, 3)));
+}
+
+/// A replay names the version, so a new network must come with a new one: raise it in
+/// `bot_version` and list it in docs/bots.md, then put both numbers here.
+#[test]
+fn another_network_is_another_version() {
+    let mut hasher = StateHasher::new();
+    hasher.bytes(include_bytes!("../../models/intuition.bin"));
+    let version = TicTacToe::bot_version(BotKind::Intuition);
+    assert_eq!(
+        (version.get(), hasher.finish()),
+        (1, 12_082_773_151_168_000_729)
+    );
 }
 
 #[test]

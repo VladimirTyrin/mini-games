@@ -24,6 +24,7 @@ import { useWorldStore } from "./world";
 import { useToastStore } from "./toasts";
 import { errorMessage } from "@/util/error-message";
 import { sameIdentity } from "@/util/players";
+import { botVersion } from "@/wasm/core";
 
 /** A seat of a match on this device: a bot, or a person (several may pass the device round). */
 export type LocalSeat = { readonly bot: BotKind } | { readonly bot: null; readonly name: string };
@@ -70,7 +71,8 @@ export const useMatchStore = defineStore("match", () => {
   /** Offline match: the people here and built-in bots, authority in a Web Worker. */
   function startLocal(picked: GameSettings, seats: readonly LocalSeat[], series: LocalSeries = "new"): void {
     if (series === "new") localSeries.value = null;
-    const settings = pluginBySettings(picked.game.case)?.settingsForNewMatch?.(picked) ?? picked;
+    const plugin = pluginBySettings(picked.game.case);
+    const settings = plugin?.settingsForNewMatch?.(picked) ?? picked;
     const seatsHere = seats.flatMap((seat, slot) => (seat.bot === null ? [slot] : []));
     const header = create(MatchHeaderSchema, {
       matchId: "local",
@@ -92,6 +94,7 @@ export const useMatchStore = defineStore("match", () => {
           avatarUrl: slot === seatsHere[0] ? (connection.identity?.avatarUrl ?? "") : "",
         },
         botKind: seat.bot ?? undefined,
+        botVersion: plugin && seat.bot ? botVersion(plugin.id, seat.bot) : 0,
       })),
     });
     const source = new LocalMatchSource(header, seatsHere);

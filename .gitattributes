@@ -3,5 +3,6 @@
 *.jks binary
 *.dat binary
 *.bin binary
+*.mgreplay binary
 *.bat text eol=crlf
 *.cmd text eol=crlf
