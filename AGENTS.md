@@ -51,6 +51,9 @@ Zero warnings: clippy and rustc warnings fail CI.
   from it; nothing reachable from input may panic (`unwrap`/`expect`/indexing are denied in game
   crates outside tests).
 - Every game passes `mg_core::conformance::run_all` and pins a `scripted_hash` golden value.
+- A bot that plays differently is a new version of it: a network trained further, another search,
+  other weights. In the same change raise its number in `HasBots::bot_version` and add a line on what
+  changed to the version log in `docs/bots.md`. Replays show the number.
 
 These invariants are for lockstep games (`crates/games/*`). Amoebae (`crates/worlds/amoebae`) is
 a server-authoritative persistent world, not lockstep: only the server runs it, so it uses `f32`

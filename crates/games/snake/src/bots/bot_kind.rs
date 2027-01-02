@@ -1,4 +1,4 @@
-use mg_core::{Bot, HasBots};
+use mg_core::{Bot, BotVersion, HasBots};
 
 use crate::bots::neural::{NeuralBot, neural_net};
 use crate::bots::{CarefulBot, EfficientBot, RandomBot, StrongBot};
@@ -37,6 +37,16 @@ impl HasBots for Snake {
             BotKind::Careful => Box::new(CarefulBot),
             BotKind::Strong => Box::new(StrongBot),
             BotKind::Neural => Box::new(NeuralBot),
+        }
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Efficient
+            | BotKind::Random
+            | BotKind::Careful
+            | BotKind::Strong
+            | BotKind::Neural => BotVersion::new(1),
         }
     }
 

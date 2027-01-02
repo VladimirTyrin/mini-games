@@ -1,4 +1,4 @@
-use mg_core::{Bot, HasBots};
+use mg_core::{Bot, BotVersion, HasBots};
 
 use super::{EasyBot, Foresight, ThrowPlanner};
 use crate::game::Yatzy;
@@ -24,6 +24,12 @@ impl HasBots for Yatzy {
             BotKind::Easy => Box::new(EasyBot),
             BotKind::Medium => Box::new(ThrowPlanner::new(Foresight::ThisTurn)),
             BotKind::Hard => Box::new(ThrowPlanner::new(Foresight::WholeSheet)),
+        }
+    }
+
+    fn bot_version(kind: BotKind) -> BotVersion {
+        match kind {
+            BotKind::Easy | BotKind::Medium | BotKind::Hard => BotVersion::new(1),
         }
     }
 

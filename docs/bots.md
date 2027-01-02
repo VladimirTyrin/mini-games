@@ -66,6 +66,24 @@ average length: 28.4 ticks
 - `--max-ticks` (default 100000) ends real-time games that never finish; they count as
   unfinished.
 
+## Versions
+
+Every built-in bot has a version, one number that grows by one (`HasBots::bot_version`). A match
+keeps the versions of its bots (`MatchSeat.bot_version`), so a replay says who exactly played:
+"Bots: Neural bot v1, Strong bot v1" under the replay's controls. Replays from before versions, and
+the arena's learned bots (named by their network's file, `policy@net.bin`), have none.
+
+**Raise the version whenever a bot starts to play differently**, above all after training a network
+further, and write down here what changed. A change that only makes it faster is not one. For the
+two networks a test reminds of it (`another_network_is_another_version`): it knows the network's
+hash and fails when the file changes. For the other bots only this rule does.
+
+| Bot | Version | Since | What changed |
+|---|---|---|---|
+| Snake `neural` | 1 | 2027-01-02 | The first one players meet. Eleven hours of training, the last seven of them on fields of every size against one to nine rivals; 72 % of duels won against `strong` v1 |
+| TicTacToe `intuition` | 1 | 2027-01-01 | Taught by 30,000 games of `strong`, then six rounds of play with itself (24,000 games); scores 28 % against `strong` v1 |
+| every other bot | 1 | 2027-01-02 | As they were when versions began |
+
 ## TicTacToe's `strong` bot
 
 `crates/games/tictactoe/src/bots/strong`. It thinks as long as `minimax` (`STRONG_BOT_BUDGET`,
@@ -185,7 +203,8 @@ cp net.bin crates/lab/tictactoe/models/net.bin
   python ml/tictactoe/quantize.py net.pt strong.bin --out crates/games/tictactoe/models/intuition.bin
   ```
 
-  The games show it how large the numbers inside the network get. Then play `intuition,policy` in the
+  and a new version of the bot (see [Versions](#versions)). The games show it how large the numbers
+  inside the network get. Then play `intuition,policy` in the
   arena, and `the_network_in_the_game_is_the_trained_one` checks that both files are of one network.
 - The shape of the network is written in `train_net.py`, in `net.rs` and in `policy_net.rs`; a file of another
   size is refused.
@@ -251,6 +270,7 @@ python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
 python ml/snake/quantize.py net.pt crates/games/snake/models/neural.bin --gym target/release/snake-gym
 ```
 
+- A new network in the game is a new version of the bot: see [Versions](#versions).
 - `snake-gym` plays a thousand games side by side and talks to the trainer through its input and
   output; the trainer gets through about 2.5 million turns a minute on an RTX 5080 Laptop. Half of the
   tables have other settings than the game's own: field size, walls, dead snakes, food.

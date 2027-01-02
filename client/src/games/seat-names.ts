@@ -17,6 +17,17 @@ export function botNumbers(seats: readonly { readonly botKind?: BotKind }[]): (n
   return seats.map((seat) => (seat.botKind ? ++bots : null));
 }
 
+/** The makes of bots that played, each once: "Neural bot v2". None from before they were kept. */
+export function botVersions(header: MatchHeader): string[] {
+  const plugin = pluginBySettings(header.settings?.game.case);
+  const versions = header.seats.flatMap(({ botKind, botVersion }) =>
+    botKind && botVersion > 0
+      ? [t.match.replay.botVersion(plugin?.botLabel(botKind) ?? t.common.bot, botVersion)]
+      : [],
+  );
+  return [...new Set(versions)];
+}
+
 /** The names a match shows for its seats, by slot: people as they are called, bots by level. */
 export function matchSeatNames(header: MatchHeader): string[] {
   const names = seatLabels(header);

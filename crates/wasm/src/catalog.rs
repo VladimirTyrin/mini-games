@@ -1,7 +1,7 @@
 use mg_core::small_net::WrongNetSize;
 use mg_core::{PlayerSpec, ScoreKind};
 use mg_protocol::proto;
-use mg_registry::{GameKind, bot_kinds, bot_kinds_for_settings, create_mirror};
+use mg_registry::{GameKind, bot_kinds, bot_kinds_for_settings, bot_version, create_mirror};
 use prost::Message;
 use wasm_bindgen::prelude::*;
 
@@ -53,6 +53,12 @@ pub fn default_settings(game_id: &str) -> Result<Vec<u8>, JsError> {
 #[wasm_bindgen(js_name = botKinds)]
 pub fn bot_kinds_delimited(game_id: &str) -> Result<Vec<u8>, JsError> {
     encode_bot_kinds(&bot_kinds(kind_by_id(game_id)?))
+}
+
+/// Which make of the bot (an encoded `BotKind`) this build has.
+#[wasm_bindgen(js_name = botVersion)]
+pub fn bot_version_of(game_id: &str, bot: &[u8]) -> Result<u16, JsError> {
+    Ok(bot_version(kind_by_id(game_id)?, &proto::BotKind::decode(bot)?)?.get())
 }
 
 /// Those of them that can play under `settings`; all of them while the settings are invalid (a

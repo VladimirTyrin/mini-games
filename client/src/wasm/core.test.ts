@@ -9,7 +9,7 @@ import { IdentityKind } from "@/proto/minigames/v2/identity_pb";
 import { MatchHeaderSchema } from "@/proto/minigames/v2/match_pb";
 import { NumbersMatchHintMode, NumbersMatchRefusal } from "@/proto/minigames/v2/numbers_match_pb";
 
-import { Mirror, seaBattleFillFleet, seaBattleFleetDraftHints } from "./core";
+import { Mirror, botKinds, botVersion, seaBattleFillFleet, seaBattleFleetDraftHints } from "./core";
 import { initSync } from "./pkg/mg_wasm";
 
 /** The real rules, compiled to WASM, as the page runs them. */
@@ -45,6 +45,14 @@ describe("Mirror", () => {
     } finally {
       mirror.free();
     }
+  });
+});
+
+describe("botVersion", () => {
+  it("is known for every bot", () => {
+    const versions = botKinds("snake").map((kind) => botVersion("snake", kind));
+    expect(versions).toHaveLength(5);
+    expect(versions.every((version) => version > 0)).toBe(true);
   });
 });
 

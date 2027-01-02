@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use mg_core::{Clock, Tick};
 use mg_protocol::proto;
 use mg_protocol::proto::server_message::Message;
-use mg_registry::{SeatSpec, create_authority, load_replay_file};
+use mg_registry::{SeatSpec, bot_version, create_authority, load_replay_file};
 use tokio::time::Instant;
 
 use super::finished_match::FinishedMatch;
@@ -71,18 +71,24 @@ impl Hub {
             .seats
             .iter()
             .enumerate()
-            .map(|(slot, seat)| proto::MatchSeat {
-                slot: u32::try_from(slot).unwrap_or(u32::MAX),
-                player: Some(match seat {
-                    LobbySeat::Human { session, .. } => self.identity_of(session),
-                    LobbySeat::Bot { identity, .. } => identity.clone(),
-                }),
-                bot_kind: match seat {
-                    LobbySeat::Bot { kind, .. } => Some(*kind),
-                    LobbySeat::Human { .. } => None,
-                },
+            .map(|(slot, seat)| {
+                let slot = u32::try_from(slot).unwrap_or(u32::MAX);
+                Ok(match seat {
+                    LobbySeat::Human { session, .. } => proto::MatchSeat {
+                        slot,
+                        player: Some(self.identity_of(session)),
+                        ..Default::default()
+                    },
+                    LobbySeat::Bot { identity, kind } => proto::MatchSeat {
+                        slot,
+                        player: Some(identity.clone()),
+                        bot_kind: Some(*kind),
+                        bot_version: bot_version(authority.kind(), kind)?.get().into(),
+                    },
+                })
             })
-            .collect();
+            .collect::<Result<_, _>>()
+            .map_err(SpawnError::Create)?;
         let people_owe_secrets = lobby.seats.iter().enumerate().any(|(slot, seat)| {
             matches!(seat, LobbySeat::Human { .. })
                 && mg_core::Slot::try_from(slot).is_ok_and(|slot| authority.awaits_secret(slot))

@@ -128,6 +128,7 @@ Determinism checklist (lockstep breaks silently otherwise):
 
 Bots: implement `mg_core::Bot` and `HasBots`, measure work with `Budget` (not time), and change
 the registry entry from `no_bots` to `bots`. A bot must return a legal move on its turn.
+`bot_version` starts at 1 and grows with every change to how the bot plays (`docs/bots.md`, Versions).
 
 ## 3. Tests
 

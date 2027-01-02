@@ -1,4 +1,4 @@
-use mg_core::{Budget, CoreRng, Game, HasBots, PlayerSpec, Slot};
+use mg_core::{Budget, CoreRng, Game, HasBots, PlayerSpec, Slot, StateHasher};
 
 use super::bots::last_snake_standing;
 use super::support::{field_settings, new_game};
@@ -81,6 +81,19 @@ fn plays_the_same_game_everywhere() {
     let expected = "..rldd.....l.d..rl.ud...l...ul.d.lld.l..uulrdurru.l.dulr...d.....l.dull.dulldu\
                     lldulldu..lldull...u.l..udrr.d.r..durr..ud";
     assert_eq!(turns, expected);
+}
+
+/// A replay names the version, so a new network must come with a new one: raise it in
+/// `bot_version` and list it in docs/bots.md, then put both numbers here.
+#[test]
+fn another_network_is_another_version() {
+    let mut hasher = StateHasher::new();
+    hasher.bytes(include_bytes!("../../models/neural.bin"));
+    let version = Snake::bot_version(BotKind::Neural);
+    assert_eq!(
+        (version.get(), hasher.finish()),
+        (1, 2_106_823_006_385_631_998)
+    );
 }
 
 #[test]

@@ -107,6 +107,7 @@ fn replays_of_the_first_bots_losses_replay_to_the_recorded_result() {
             .iter()
             .position(|seat| seat.player.as_ref().unwrap().display_name == "random")
             .unwrap();
+        assert!(header.seats.iter().all(|seat| seat.bot_version > 0));
         let mut replay = load_replay_file(&bytes).unwrap();
         let end = replay.log.end();
         replay.mirror.apply_compact_log(&replay.log, end).unwrap();

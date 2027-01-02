@@ -25,6 +25,9 @@ message MatchSeat {
   Identity player = 2;
   // Set only for built-in bots.
   BotKind bot_kind = 3;
+  // Which make of that bot plays: 1, 2... (`HasBots::bot_version`). 0 for everyone else, and in
+  // replays older than this field.
+  uint32 bot_version = 4;
 }
 
 message TickFrame {
