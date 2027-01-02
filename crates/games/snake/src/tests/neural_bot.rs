@@ -78,8 +78,8 @@ fn plays_the_same_game_everywhere() {
             });
         }
     }
-    let expected = "..rl.d..u..l.d..rr.u.....r.u..ulr..d.l.d..drlu.r.u.r.u.r.u.rud.......l..l.u.ludr.u.r.\
-                    u.rlu.r.u.r.u.r.u..urr.....u.ld.lu.";
+    let expected = "..rldd.....l.d..rl.ud...l...ul.d.lld.l..uulrdurru.l.dulr...d.....l.dull.dulldu\
+                    lldulldu..lldull...u.l..udrr.d.r..durr..ud";
     assert_eq!(turns, expected);
 }
 

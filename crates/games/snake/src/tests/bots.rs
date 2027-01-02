@@ -95,7 +95,11 @@ fn boxed_in_bots_keep_their_direction() {
         &[(line(point(5, 5), Down, 3), Up), (wall_around, Down)],
     );
     put_food(&mut game, point(15, 15));
-    for kind in Snake::BOT_KINDS {
+    // Every way is death here; which of them the learned bot takes is up to its network.
+    let written_by_hand = Snake::BOT_KINDS
+        .iter()
+        .filter(|kind| **kind != BotKind::Neural);
+    for kind in written_by_hand {
         assert_eq!(decide(*kind, &game, 1), None, "{kind:?}");
     }
 }

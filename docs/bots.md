@@ -210,15 +210,28 @@ Like `intuition`'s, the network (`models/neural.bin`, 381 KB) is in whole number
 the same network before rounding (`crates/lab/snake`): it turns otherwise once in fifty moves, where two turns look
 about as good.
 
-The network in the repository learned for four hours and is stronger than `strong`, the best of the
+The network in the repository learned for eleven hours and is stronger than `strong`, the best of the
 built-in bots, which looks ahead. One of its tricks: when it is ahead on points, it rams the rival's
-head; both die, and the points decide (15 % of the duels it wins against `strong`).
+head; both die, and the points decide (24 % of the duels it wins against `strong`).
 
 | Against | Games won | An equal would win |
 |---|---|---|
-| three `careful` | 98.5 % ± 1.9 of 200 | 25 % |
-| three `strong` | 40 % ± 4.8 of 400 | 25 % |
-| one `strong` | 56 % ± 3.1 of 1000 | 50 % |
+| three `careful` | 97 % ± 2.5 of 200 | 25 % |
+| three `strong` | 49 % ± 4.9 of 400 | 25 % |
+| one `strong` | 72 % ± 2.8 of 1000 | 50 % |
+
+On other settings, against `strong`, beside what it won before the last seven hours (`policy`, the
+same games for both):
+
+| Settings | Games won | Before | An equal would win |
+|---|---|---|---|
+| duel, walls | 80 % ± 5.5 of 200 | 65 % | 50 % |
+| duel, 10×10 | 42 % ± 6.8 of 200 | 27 % | 50 % |
+| duel, 10×10, walls | 57 % ± 6.8 of 200 | 36 % | 50 % |
+| duel, 25×25 | 60 % ± 9.4 of 100 | 59 % | 50 % |
+| duel, five pieces of food | 66 % ± 6.5 of 200 | 55 % | 50 % |
+| three rivals, dead snakes stay | 40 % ± 6.9 of 200 | 35 % | 25 % |
+| nine rivals, 25×25, five pieces of food | 20 % ± 7.8 of 100 | 17 % | 10 % |
 
 ### Training
 
@@ -228,7 +241,10 @@ cargo build --release -p mg-snake-lab
 python ml/snake/train.py imitate --gym target/release/snake-gym --out taught.pt --minutes 1.3
 python ml/snake/train.py play --start taught.pt --gym target/release/snake-gym --out first.pt --minutes 60
 # Then mostly against `strong`, in games long enough to see how they end.
-python ml/snake/train.py play --start first.pt --gym target/release/snake-gym --out net.pt --minutes 180 \
+python ml/snake/train.py play --start first.pt --gym target/release/snake-gym --out second.pt --minutes 180 \
+  --with-bots 80 --longest-game 6000
+# Then the same for a night, with one to ten snakes at a table and more of the small fields.
+python ml/snake/train.py play --start second.pt --gym target/release/snake-gym --out net.pt --minutes 403 \
   --with-bots 80 --longest-game 6000
 python ml/snake/exam.py net.pt --gym target/release/snake-gym
 python ml/snake/export.py net.pt crates/lab/snake/models/net.bin
@@ -239,8 +255,8 @@ python ml/snake/quantize.py net.pt crates/games/snake/models/neural.bin --gym ta
   output; the trainer gets through about 2.5 million turns a minute on an RTX 5080 Laptop. Half of the
   tables have other settings than the game's own: field size, walls, dead snakes, food.
 - The hour won 18 % of games against three `strong`, the three hours after it 40 %. Their exams, every
-  half an hour from the first: 29, 36, 37, 46, 48, 47 %, so more of the same may give
-  little.
+  half an hour from the first: 29, 36, 37, 46, 48, 47 %. The night made it 49 % and helped most in
+  duels and on small fields; its last hour changed nothing the arena could tell.
 - The reward is mostly for winning; a little for food and for outliving others, and dying costs.
 - `exam.py` is a quick check that calls long games off, so the arena has the last word.
   `policy@net.bin` there is the bot with that network.
